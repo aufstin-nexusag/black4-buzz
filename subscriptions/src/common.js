@@ -1976,7 +1976,7 @@ function Settings({agent,save,settingsContent,settingsHost,settingsSection}){
    h(Button,{type:'submit',variant:'prominent',loading:busy},busy?'Saving…':'Save')),
   runtime&&settingsContent);
 }
-function register(run){agents.register({id:spec.provider,title:spec.title,description:'Personal subscription agent on this computer.',Create,CreateConfiguration:Configuration,CreateModel:Model,createModelReportsReadiness:true,CreateThinking:Thinking,
+function register(run,share){agents.register({...share,id:spec.provider,title:spec.title,description:'Personal subscription agent on this computer.',Create,CreateConfiguration:Configuration,CreateModel:Model,createModelReportsReadiness:true,CreateThinking:Thinking,
  tabs:[{id:'settings',title:'Settings',role:'settings',splitSettings:true,component:Settings}],
  defaults:()=>({config:{instructions:'',model:unnamedModel(),effort:''}}),
  models:agent=>({current:modelOf(agent.config),models:choices.map(m=>({id:m.id,label:m.label,efforts:m.efforts.map(id=>({id,label:id}))}))}),

@@ -22,6 +22,18 @@ function claudePromptStream() {
  return { read, initialized, result: () => result };
 }
 
+// Sharing to the community catalog, the way Buzz's own Claude agents share
+// (runtime "claude"), so a member can import one into either. Buzz adds the
+// name and picture; this gives the model, and the instructions through carry.
+// Effort, the agent's folder and its sessions stay on this computer.
+const share={
+ exportShared:config=>({runtime:'claude',model:modelOf(config)}),
+ // Buzz's Claude may name a full id such as claude-opus-5-5: keep its family.
+ importShared:source=>source.runtime==='claude'&&(!source.provider||source.provider==='anthropic')
+  ?{instructions:'',model:choices.find(m=>source.model?.includes(m.id))?.id||unnamedModel(),effort:''}:undefined,
+ carry:config=>({instructions:config?.instructions||''}),
+ adopt:(carry,config)=>({...config,instructions:carry.instructions??config?.instructions??''}),
+};
 register(async(delivery,conversation,runtime,settings)=>{
  if(disposed||delivery.signal.aborted||!delivery.current())return;
  let c,process,closing,consumed=false,stopped=false;
@@ -64,4 +76,4 @@ register(async(delivery,conversation,runtime,settings)=>{
   if(!c.finalSent()&&delivery.current()&&!delivery.signal.aborted&&result.result?.trim())await kit.reply(delivery.agent,conversation,result.result);
  }catch(error){runtime.sessions.delete(conversation.key);if(!stopped)throw error;}
  finally{delivery.signal.removeEventListener('abort',stop);if(stopped)runtime.sessions.delete(conversation.key);if(c&&!consumed)c.prompt.restore();try{await close();}finally{await c?.server.close();}}
-});
+},share);

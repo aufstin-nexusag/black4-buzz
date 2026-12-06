@@ -232,6 +232,8 @@
         ],
         "agents.register(0).tabs[]": ["id", "title", "role", "component"],
         "agents.register(0).defaults=>": ["config"],
+        "agents.register(0).exportShared=>": ["runtime", "model"],
+        "agents.register(0).carry=>": ["instructions"],
         "agents.register(0).remote": ["provision", "activate", "profile", "instructions", "remove"],
         "agents.register(0).remote.instructions": ["get", "set"],
         "agents.register(0).remote.provision=>": ["pubkey", "picture"]
@@ -322,6 +324,12 @@
         "agents.register(0).tabs[].component(0).settingsSection",
         "agents.register(0).summary(0).config",
         "agents.register(0).models(0).config",
+        "agents.register(0).importShared(0).runtime",
+        "agents.register(0).importShared(0).provider",
+        "agents.register(0).importShared(0).model",
+        "agents.register(0).carry(0)",
+        "agents.register(0).adopt(0).instructions",
+        "agents.register(0).adopt(1)",
         "host.spawn",
         "host.spawn(1).env",
         "host.spawn(1).args",
@@ -358,6 +366,10 @@
           "summary",
           "timeoutMs",
           "protectionUnavailable",
+          "importShared",
+          "exportShared",
+          "carry",
+          "adopt",
           "run"
         ],
         "agents.register(0).tabs[]": ["id", "title", "role", "splitSettings", "component"],
@@ -756,6 +768,12 @@
         "agents.register(0).tabs[].component(0).settingsSection",
         "agents.register(0).summary(0).config",
         "agents.register(0).models(0).config",
+        "agents.register(0).importShared(0).runtime",
+        "agents.register(0).importShared(0).provider",
+        "agents.register(0).importShared(0).model",
+        "agents.register(0).carry(0)",
+        "agents.register(0).adopt(0).instructions",
+        "agents.register(0).adopt(1)",
         "host.spawn",
         "host.spawn(1).env",
         "host.spawn(1).args",
@@ -794,6 +812,10 @@
           "summary",
           "timeoutMs",
           "protectionUnavailable",
+          "importShared",
+          "exportShared",
+          "carry",
+          "adopt",
           "run"
         ],
         "agents.register(0).tabs[]": [
@@ -805,6 +827,13 @@
         ],
         "agents.register(0).defaults=>": [
           "config"
+        ],
+        "agents.register(0).exportShared=>": [
+          "runtime",
+          "model"
+        ],
+        "agents.register(0).carry=>": [
+          "instructions"
         ],
         "agents.register(0).models=>": [
           "current",
