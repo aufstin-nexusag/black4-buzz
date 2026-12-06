@@ -255,3 +255,40 @@ test("Buzz's own screens: the mention picker's identity mark and the byline mark
   assert.equal(registered.action.matches({ authorId: staff.pubkey }, session), false);
   assert.match(text(drawn(registered.action.marker, { message, session })), /Black 4 staff/);
 });
+
+test("just-provisioned customer cloud agent labels as the customer immediately, never flashing Black 4 staff", async () => {
+  const staff = keypair(), existing = keypair(), created = keypair();
+  let hostListCalls = 0;
+  let hostAgents = [{ pubkey: existing.pubkey, respondTo: "business", audience: { businessId: "biz-north" } }];
+  const relay = { readRemote: async () => [attested(created, staff)] };
+  const dir = fleetTeamDirectory({
+    call: async (name) => {
+      if (name === "get_buzz_audience") return { keys: [{ pubkey: staff.pubkey, kind: "staff" }] };
+      if (name === "list_businesses") return { businesses: [{ businessId: "biz-north", name: "Northwind", buzzCommunity: { communityId: "wss://north.example.org" } }] };
+      throw new Error("unexpected");
+    },
+    hosts: () => [{ id: "north", label: "Northwind Cloud", kind: "cloud", businessId: "biz-north" }],
+    askMachine: async () => { hostListCalls += 1; return { ok: true, agents: hostAgents }; },
+    community: () => "wss://north.example.org",
+    session: () => relay,
+    later: (fn) => { queueMicrotask(fn); return 1; },
+  });
+  const view = fleetTeamSession();
+  view.use(dir);
+  await view.refresh();
+  assert.equal(hostListCalls, 1);
+  assert.equal(fleetTeamLabel(view.teamOf(existing.pubkey)), "Northwind agent");
+
+  // Staff provisions a new agent on Northwind Cloud; before the 5-minute cache expires,
+  // rememberHostAgent places it on the cloud host immediately and triggers a background refresh.
+  hostAgents = [...hostAgents, { pubkey: created.pubkey, respondTo: "business", audience: { businessId: "biz-north" } }];
+  view.rememberHostAgent(created.pubkey, { host: { kind: "cloud", businessId: "biz-north" }, businessId: "biz-north" });
+  assert.equal(fleetTeamLabel(view.teamOf(created.pubkey)), "Northwind agent", "customer label immediately, never Black 4 staff");
+  await until(() => hostListCalls >= 2, "background host-list refresh");
+  assert.equal(fleetTeamLabel(view.teamOf(created.pubkey)), "Northwind agent");
+
+  // Removing it forgets the cached host entry and triggers a refresh.
+  hostAgents = [{ pubkey: existing.pubkey, respondTo: "business", audience: { businessId: "biz-north" } }];
+  view.forgetHostAgent(created.pubkey);
+  await until(() => hostListCalls >= 3, "refresh after forget");
+});

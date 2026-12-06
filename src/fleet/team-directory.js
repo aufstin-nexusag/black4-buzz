@@ -107,7 +107,9 @@ function fleetTeamDirectory({ call, hosts = () => [], askMachine, community = ()
   let version = 0;
   let remote = null; // { at, community, available, hostAgents, hostsComplete, audience, names, communityBusiness }
   let reading = null;
+  let dirty = false;
   let failedAt = 0;
+  const remembered = new Map(); // agent key -> { host, businessId, at } for just-provisioned agents before host list catches up
   const owners = new Map(); // agent key -> verified owner key, or null for none
   const pending = new Map(); // session -> Set of agent keys
   let flushing = null;
@@ -140,7 +142,7 @@ function fleetTeamDirectory({ call, hosts = () => [], askMachine, community = ()
   };
 
   const readRemote = () => {
-    if (reading) return reading;
+    if (reading) { dirty = true; return reading; }
     const where = fleetHost(community());
     reading = (async () => {
       const [audience, businesses, machines] = await Promise.all([answer("get_buzz_audience", {}), answer("list_businesses", {}), readHosts()]);
@@ -151,12 +153,18 @@ function fleetTeamDirectory({ call, hosts = () => [], askMachine, community = ()
       take(audience);
       // Staff see only staff keys unless they name a business: name the one that holds this community.
       if (held && audience && !(audience.keys ?? []).some((entry) => entry?.businessId === held.id)) take(await answer("get_buzz_audience", { businessId: held.id }));
-      const available = Boolean(audience || machines.hostAgents.size);
-      remote = { at: now(), community: where, available, ...machines, audience: keys, names, communityBusiness: held };
+      const available = Boolean(audience || machines.hostAgents.size || remembered.size);
+      const t = now();
+      for (const [key, entry] of [...remembered]) {
+        if (machines.hostAgents.has(key) || t - entry.at >= maxAgeMs) remembered.delete(key);
+        else machines.hostAgents.set(key, { host: entry.host, businessId: entry.businessId });
+      }
+      remote = { at: t, community: where, available, ...machines, audience: keys, names, communityBusiness: held };
       if (!available) failedAt = now();
       reading = null;
       bump();
-    })().catch(() => { reading = null; failedAt = now(); });
+      if (dirty) { dirty = false; void readRemote(); }
+    })().catch(() => { reading = null; failedAt = now(); if (dirty) { dirty = false; void readRemote(); } });
     return reading;
   };
   const fresh = () => {
@@ -199,6 +207,38 @@ function fleetTeamDirectory({ call, hosts = () => [], askMachine, community = ()
     version: () => version,
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     refresh() { remote = null; failedAt = 0; return readRemote(); },
+    /** Records an agent just provisioned on a known host so its team badge is right immediately, before the 5-minute host-list cache expires. */
+    rememberHostAgent(pubkey, { host, businessId } = {}) {
+      const key = String(pubkey ?? "").toLowerCase();
+      if (!FLEET_HEX64.test(key) || !host || typeof host !== "object") return;
+      const kind = host.kind === "hardware" ? "hardware" : "cloud";
+      const entry = {
+        host: { kind, businessId: typeof host.businessId === "string" && host.businessId ? host.businessId : undefined },
+        businessId: typeof businessId === "string" && businessId ? businessId : undefined,
+        at: now(),
+      };
+      remembered.set(key, entry);
+      if (remote?.hostAgents) {
+        const prior = remote.hostAgents.get(key);
+        if (!prior || kind === "cloud") {
+          remote.hostAgents.set(key, { host: entry.host, businessId: entry.businessId ?? prior?.businessId });
+          remote.available = true;
+        }
+        remote.at = 0;
+        bump();
+      }
+      void readRemote();
+    },
+    forgetHostAgent(pubkey) {
+      const key = String(pubkey ?? "").toLowerCase();
+      if (!FLEET_HEX64.test(key)) return;
+      remembered.delete(key);
+      if (remote?.hostAgents?.delete(key)) {
+        remote.at = 0;
+        bump();
+      }
+      void readRemote();
+    },
     ownerOf,
     /** What Black 4 says of an owner key: { staff, businessId } or null. */
     ownerTeam(ownerKey) {
@@ -245,6 +285,9 @@ function fleetTeamSession() {
       notify();
     },
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
+    refresh: () => current?.refresh?.() ?? Promise.resolve(),
+    rememberHostAgent: (...args) => current?.rememberHostAgent?.(...args),
+    forgetHostAgent: (...args) => current?.forgetHostAgent?.(...args),
     teamOf: (...args) => current?.teamOf(...args) ?? null,
     ownerOf: (...args) => current?.ownerOf(...args),
     ownerTeam: (...args) => current?.ownerTeam(...args) ?? null,
