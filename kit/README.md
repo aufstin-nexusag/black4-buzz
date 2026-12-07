@@ -2,7 +2,7 @@
 
 Status: current  
 Owner: Black 4 platform  
-Updated: 2026-11-18
+Updated: 2026-12-07
 
 Every screen a Black 4 plugin draws in Buzz should look like Buzz drew it.
 [`buzz-ui.js`](buzz-ui.js) makes that the easy path. It holds Buzz's own
@@ -74,6 +74,7 @@ is.
 | `Chip`, `ChipRow`, `Glyph` | `ValueChip` | A short read-only value (a stake, a fact), with an optional 12px mark; one icon alone. |
 | `DiffText` | Diffs' card and insert/delete fills (`bundled/diffs`) | A word diff: added words on the insert tint, removed words struck through on the delete tint. Never red text. |
 | `ChangeTable` | Diffs' card | Fields before and after: each row's label, Now and After; unchanged rows read once, quietly. |
+| `Zoom`, `ZoomControls` | (Buzz has none) a canvas body; `IconButton` and `Button` (ghost) | A picture in a full-size canvas that zooms and pans (Ctrl+scroll at the pointer, drag or scroll past 100%), with one zoom held above Now / After; its out, size, in and Reset buttons for the canvas toolbar. A live page and the small in-chat preview stay unzoomed. |
 | `MediaPair`, `Frame` | Diffs' card and `.preview` | Before and after images; the finished work as a page in a bounded frame. |
 | `DecisionBar`, `DecisionCard` | Activity's toolbar border, at the bottom; full-width message card | The bar under a panel's body (status line + actions); a full-sized in-chat decision card with header strip, work body and inline `DecisionBar`. |
 | `Skeleton` | (Buzz has none) inset bars in the real layout | Loading, without a spinner in place of the content. |

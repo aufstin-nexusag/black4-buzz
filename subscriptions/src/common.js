@@ -1093,6 +1093,130 @@ function buzzUi(React, { nativeSelect = false } = {}) {
   const CanvasImage = ({ src, alt }) => src
     ? h("img", { src, alt, style: { display: "block", maxWidth: "100%", maxHeight: "100%", objectFit: "contain", margin: "auto" } })
     : h("div", { role: "img", "aria-label": `${alt} loading`, "aria-busy": true, style: { flex: 1, background: "var(--surface-inset)" } });
+  /** A picture of the work in a canvas that zooms and pans: Ctrl+scroll or a
+   * trackpad pinch zooms at the pointer; past 100% a drag or a scroll moves
+   * around. `zoom` is { scale, x, y }: the size against the fitted picture and
+   * the point of the picture at the view's middle, as fractions of its width
+   * and height, so one zoom held above Now / After shows the same spot of each.
+   * null fits. ZoomControls are its buttons, for the canvas's toolbar. */
+  const ZOOM_MIN = 0.5, ZOOM_MAX = 4, ZOOM_STEP = 1.25;
+  /** `zoom` at `scale` looking at (x, y): 100% is null, and below it the whole picture shows, centred. */
+  const zoomScaled = (zoom, scale, x = zoom?.x ?? 0.5, y = zoom?.y ?? 0.5) => {
+    const next = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, scale));
+    if (Math.abs(next - 1) < 1e-9) return null;
+    return next < 1 ? { scale: next, x: 0.5, y: 0.5 } : { scale: next, x, y };
+  };
+  /** One step by `factor` about the view's middle; a step across 100% stops on it. */
+  const zoomStep = (zoom, factor) => {
+    const from = zoom?.scale ?? 1;
+    const to = from * factor;
+    return zoomScaled(zoom, (from - 1) * (to - 1) < 0 ? 1 : to);
+  };
+  const Zoom = ({ src, alt, zoom, onZoom }) => {
+    const box = React.useRef(null);
+    const img = React.useRef(null);
+    const drag = React.useRef(null);
+    const hand = React.useRef(onZoom);
+    // What the picture shows now, kept over the view; the handlers build on it.
+    const shown = React.useRef({ scale: 1, x: 0.5, y: 0.5 });
+    React.useLayoutEffect(() => { hand.current = onZoom; });
+    /** Draws `z` at once, with no edge of the picture coming inside the view
+     * (a side no bigger than the view stays centred). Reads only refs. */
+    const place = (z) => {
+      const view = box.current, pic = img.current;
+      if (!view || !pic) return;
+      const num = (value, or) => (Number.isFinite(value) ? value : or);
+      const scale = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, num(z?.scale, 1)));
+      // The element is sized to the picture, fitted as CanvasImage fits it (never
+      // enlarged), so its box, the translate's percentages and the handlers'
+      // rects are all the picture itself.
+      const natW = pic.naturalWidth, natH = pic.naturalHeight;
+      const fit = natW && natH ? Math.min(1, view.clientWidth / natW, view.clientHeight / natH) : 0;
+      const width = natW * fit, height = natH * fit;
+      if (fit) { pic.style.width = `${width}px`; pic.style.height = `${height}px`; }
+      const inside = (point, size, room) => (size <= room ? 0.5 : Math.min(1 - room / size / 2, Math.max(room / size / 2, point)));
+      const x = inside(num(z?.x, 0.5), width * scale, view.clientWidth), y = inside(num(z?.y, 0.5), height * scale, view.clientHeight);
+      shown.current = { scale, x, y };
+      pic.style.transform = `scale(${scale}) translate(${(0.5 - x) * 100}%, ${(0.5 - y) * 100}%)`;
+    };
+    // The zoom to draw: the prop, or the person's latest move ahead of it.
+    const wanted = React.useRef(zoom);
+    /** A move by the person: drawn at once (so the next event in a burst builds on it), then handed up. */
+    const move = (z) => {
+      place(z);
+      wanted.current = z && { ...shown.current };
+      hand.current?.(wanted.current);
+    };
+    // Drawn on each change, and again when the view resizes or the picture loads.
+    React.useLayoutEffect(() => { wanted.current = zoom; place(zoom); }, [zoom, src]);
+    // A new picture ends any drag on the old one.
+    React.useEffect(() => { drag.current = null; }, [src]);
+    React.useLayoutEffect(() => {
+      const view = box.current, pic = img.current;
+      if (!view || !pic) return undefined;
+      const redraw = () => place(wanted.current);
+      const watch = typeof ResizeObserver === "function" ? new ResizeObserver(redraw) : null;
+      watch?.observe(view);
+      pic.addEventListener("load", redraw);
+      return () => { watch?.disconnect(); pic.removeEventListener("load", redraw); };
+    }, [!!src]);
+    // A native listener: React's wheel handler is passive, so it can't stop the page zooming.
+    React.useEffect(() => {
+      const view = box.current;
+      if (!view) return undefined;
+      const onWheel = (event) => {
+        const z = shown.current, pic = img.current;
+        const r = pic?.getBoundingClientRect();
+        if (!r?.width || !r.height) return;
+        // Deltas in pixels, whether the wheel counts pixels, lines or pages.
+        const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? view.clientHeight : 1;
+        const dx = event.deltaX * unit, dy = event.deltaY * unit;
+        if (event.ctrlKey || event.metaKey) {
+          // The point of the picture under the pointer stays under it.
+          const fx = (event.clientX - r.left) / r.width, fy = (event.clientY - r.top) / r.height;
+          const scale = z.scale * Math.pow(1.0015, -dy);
+          const k = z.scale / Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, scale));
+          move(zoomScaled(z, scale, fx - (fx - z.x) * k, fy - (fy - z.y) * k));
+        } else if (z.scale > 1) move({ ...z, x: z.x + dx / r.width, y: z.y + dy / r.height });
+        else return;
+        event.preventDefault();
+      };
+      view.addEventListener("wheel", onWheel, { passive: false });
+      return () => view.removeEventListener("wheel", onWheel);
+    }, [!!src]);
+    if (!src) return CanvasImage({ src, alt });
+    const zoomed = (zoom?.scale ?? 1) > 1;
+    const endDrag = (event) => { if (drag.current?.id === event.pointerId) drag.current = null; };
+    return h("div", { ref: box, style: { position: "relative", flex: 1, minWidth: 0, minHeight: 0, overflow: "hidden", touchAction: zoomed ? "none" : "auto", cursor: zoomed ? "grab" : "default" },
+        onPointerDown: (event) => {
+          if (event.button !== 0 || shown.current.scale <= 1 || !img.current) return;
+          const r = img.current.getBoundingClientRect();
+          drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, from: shown.current, width: r.width, height: r.height };
+          event.currentTarget.setPointerCapture?.(event.pointerId);
+        },
+        onPointerMove: (event) => {
+          const d = drag.current;
+          if (d?.id !== event.pointerId) return;
+          // A zoom mid-drag (a scroll, the buttons, Reset) ends the drag.
+          if (shown.current.scale !== d.from.scale) { drag.current = null; return; }
+          move({ ...d.from, x: d.from.x - (event.clientX - d.x) / d.width, y: d.from.y - (event.clientY - d.y) / d.height });
+        },
+        onPointerUp: endDrag, onPointerCancel: endDrag, onLostPointerCapture: endDrag },
+      h("div", { style: { position: "absolute", inset: 0, display: "flex" } },
+        h("img", { ref: img, src, alt, draggable: false,
+          style: { display: "block", maxWidth: "100%", maxHeight: "100%", objectFit: "contain", margin: "auto", transformOrigin: "50% 50%", userSelect: "none" } })));
+  };
+  /** A Zoom's controls, for its canvas's toolbar: out, the size, in, Reset.
+   * They zoom about the view's middle. */
+  const ZoomControls = ({ zoom, onZoom }) => {
+    const scale = zoom?.scale ?? 1;
+    return h("span", { "data-buzz-ui": "", className: "flex items-center gap-1" },
+      h(IconButton, { label: "Zoom out", glyph: "minus", disabled: scale <= ZOOM_MIN, onClick: () => onZoom?.(zoomStep(zoom, 1 / ZOOM_STEP)) }),
+      h("span", { className: "text-caption text-subtle", title: "Ctrl+scroll on the picture zooms at the pointer; drag or scroll to move around",
+        style: { minWidth: "2.75rem", textAlign: "center", fontVariantNumeric: "tabular-nums" } }, `${Math.round(scale * 100)}%`),
+      h(IconButton, { label: "Zoom in", glyph: "plus", disabled: scale >= ZOOM_MAX, onClick: () => onZoom?.(zoomStep(zoom, ZOOM_STEP)) }),
+      h(Button, { variant: "ghost", size: "sm", disabled: !zoom, onClick: () => onZoom?.(null) }, "Reset"));
+  };
   /** A quiet line of short values (the stake, the facts), wrapped in full:
    * the mark stays beside its first line. */
   const QuietLine = ({ glyph, children }) =>
@@ -2097,7 +2221,7 @@ function buzzUi(React, { nativeSelect = false } = {}) {
 
   return { VARIANTS, SectionTitle, Group, Row, Button, Input, Switch, SwitchRow, Pill, Popup, Native, TextField, Stack, Column, Actions, Note, ErrorLine, Spinner, Status, Value, Alert, Code,
     Header, IconButton, PanelHeader, Page, Subview, Surface, PanelBody, Fill, Toolbar, Badge, SearchField, EmptyState, NavItem, Tabs, Disclosure, CountBadge, Dot, LinkChip, OneTimeCode, CodeColumn, Failure, Notice,
-    Frame, Avatar, Byline, Canvas, Layers, CanvasImage, QuietLine, Question, Permits, Article, InfoCard, Chip, ChipRow, AvatarCell, Hero, FlowStrip, Accordion, RosterTable, DiffText, ChangeTable, MediaPair, DecisionBar, DecisionCard, Skeleton, Checkbox, SelectRow, ListGroup, Split, MessageCard, MessageRow,
+    Frame, Avatar, Byline, Canvas, Layers, CanvasImage, Zoom, ZoomControls, QuietLine, Question, Permits, Article, InfoCard, Chip, ChipRow, AvatarCell, Hero, FlowStrip, Accordion, RosterTable, DiffText, ChangeTable, MediaPair, DecisionBar, DecisionCard, Skeleton, Checkbox, SelectRow, ListGroup, Split, MessageCard, MessageRow,
     BoardWorkspace, BoardColumns, BoardColumn, BoardCard, TonePill, FilterPills, ContextBox,
     StatusDot, StatusBadge, Kbd, ActivityStrip, AttentionLane, DataTable, CommandPalette, CommandWorkspace, RailRow, AvatarStack, CommunityTile, TileGrid,
     Title, Heading, Paragraph, Caption, Strong, Lines, Line, Pre, ICON,

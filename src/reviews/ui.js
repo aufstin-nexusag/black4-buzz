@@ -11,7 +11,7 @@ function reviewScreens(React, store, bridge) {
   const ui = buzzUi(React);
   const { Button, IconButton, PanelHeader, Subview, PanelBody, EmptyState, Column, Actions, Stack, SectionTitle, Title, Caption, Strong, Lines, Line, Note, Status,
     Disclosure, Group, Row, Pre, Failure, TextField, CountBadge, Badge, Chip, ChipRow, DiffText, ChangeTable, MediaPair, DecisionBar, DecisionCard, MessageCard, MessageRow, Skeleton, SelectRow, ListGroup, Split, Toolbar,
-    Avatar, Byline: BylineLine, Canvas, CanvasImage, QuietLine, Question, Tabs } = ui;
+    Avatar, Byline: BylineLine, Canvas, CanvasImage, Zoom, ZoomControls, QuietLine, Question, Tabs } = ui;
 
   const CONNECTION_TEXT = {
     starting: "Connecting to Black 4…",
@@ -104,15 +104,23 @@ function reviewScreens(React, store, bridge) {
       const shown = hasBefore ? which : "after";
       const capture = usePicture(review, item, store.pictureKind(review.businessId, review.assetId, item.key) === "capture" ? "capture" : null);
       const before = usePicture(review, item, hasBefore && shown === "before" ? "beforeCapture" : null);
-      const toolbar = hasBefore ? [Caption(item.title), h(Tabs, { key: "toggle", variant: "segmented", label: "Show", value: shown, onChange: setWhich,
-        items: [{ value: "before", label: "Now" }, { value: "after", label: "After" }] })] : null;
-      if (shown === "before") return h(Canvas, { label: `The page now: ${item.title}`, toolbar, fit: !!bridge.browser }, h(CanvasImage, { src: before, alt: `${item.title}: now` }));
+      // One zoom for Now and After. The live page is a native view the canvas
+      // can't scale, so it shows as it is, without the zoom buttons, and the
+      // zoom is kept for Now; a capture shown in its place zooms. The buttons
+      // show while there is a picture to zoom.
+      const [zoom, setZoom] = React.useState(null);
+      const zoomable = shown === "before" ? !!before : !bridge.browser && !!capture;
+      const toolbar = hasBefore || zoomable ? [Caption(item.title), h(Actions, { key: "tools" },
+        hasBefore ? h(Tabs, { key: "toggle", variant: "segmented", label: "Show", value: shown, onChange: setWhich,
+          items: [{ value: "before", label: "Now" }, { value: "after", label: "After" }] }) : null,
+        zoomable ? h(ZoomControls, { key: "zoom", zoom, onZoom: setZoom }) : null)] : null;
+      if (shown === "before") return h(Canvas, { label: `The page now: ${item.title}`, toolbar, fit: !!bridge.browser }, h(Zoom, { src: before, alt: `${item.title}: now`, zoom, onZoom: setZoom }));
       // The live page over its capture: the capture shows until the page paints.
       return h(Canvas, { label: `The work: ${item.title}`, toolbar, fit: !!bridge.browser },
         bridge.browser
           ? h(ui.Layers, { key: link }, capture ? h(CanvasImage, { src: capture, alt: item.title }) : null,
               h(bridge.browser, { url: link, storage: "black4-review-work", label: `The work: ${item.title}` }))
-          : capture ? h(CanvasImage, { src: capture, alt: item.title })
+          : capture ? h(Zoom, { src: capture, alt: item.title, zoom, onZoom: setZoom })
             : Note(item.capture === "pending" ? "Preparing a preview of the page." : "This page can't be shown here."));
     },
     /** An image, large, with Now / After when there is a before. */
@@ -121,10 +129,14 @@ function reviewScreens(React, store, bridge) {
       const [which, setWhich] = React.useState("after");
       const shown = before ? which : "after";
       const src = usePicture(review, item, shown);
+      // One zoom for Now and After, so both show the same spot.
+      const [zoom, setZoom] = React.useState(null);
       return h(Canvas, { label: `The work: ${item.title}`,
-        toolbar: before ? [Caption(item.card?.show?.label ?? item.title), h(Tabs, { key: "toggle", variant: "segmented", label: "Show", value: shown, onChange: setWhich,
-          items: [{ value: "before", label: "Now" }, { value: "after", label: "After" }] })] : null },
-        h(CanvasImage, { src, alt: `${item.title}: ${shown === "before" ? "now" : "after"}` }));
+        toolbar: before || src ? [Caption(item.card?.show?.label ?? item.title), h(Actions, { key: "tools" },
+          before ? h(Tabs, { key: "toggle", variant: "segmented", label: "Show", value: shown, onChange: setWhich,
+            items: [{ value: "before", label: "Now" }, { value: "after", label: "After" }] }) : null,
+          src ? h(ZoomControls, { key: "zoom", zoom, onZoom: setZoom }) : null)] : null },
+        h(Zoom, { src, alt: `${item.title}: ${shown === "before" ? "now" : "after"}`, zoom, onZoom: setZoom }));
     },
     /** Older reviews with no work to show: plain and quiet. */
     fallback({ item }) {
