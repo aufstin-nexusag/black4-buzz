@@ -1174,11 +1174,16 @@ function buzzUi(React, { nativeSelect = false } = {}) {
         if (event.ctrlKey || event.metaKey) {
           // The point of the picture under the pointer stays under it.
           const fx = (event.clientX - r.left) / r.width, fy = (event.clientY - r.top) / r.height;
-          const scale = z.scale * Math.pow(1.0015, -dy);
+          // A scroll across 100% stops on it, as a button step does, so the wheel can get back to fit.
+          const raw = z.scale * Math.pow(1.0015, -dy);
+          const scale = (z.scale - 1) * (raw - 1) < 0 ? 1 : raw;
           const k = z.scale / Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, scale));
           move(zoomScaled(z, scale, fx - (fx - z.x) * k, fy - (fy - z.y) * k));
-        } else if (z.scale > 1) move({ ...z, x: z.x + dx / r.width, y: z.y + dy / r.height });
-        else return;
+        } else if (z.scale > 1) {
+          move({ ...z, x: z.x + dx / r.width, y: z.y + dy / r.height });
+          // At the picture's edge the scroll goes on to the page.
+          if (shown.current.x === z.x && shown.current.y === z.y) return;
+        } else return;
         event.preventDefault();
       };
       view.addEventListener("wheel", onWheel, { passive: false });
@@ -1189,7 +1194,7 @@ function buzzUi(React, { nativeSelect = false } = {}) {
     const endDrag = (event) => { if (drag.current?.id === event.pointerId) drag.current = null; };
     return h("div", { ref: box, style: { position: "relative", flex: 1, minWidth: 0, minHeight: 0, overflow: "hidden", touchAction: zoomed ? "none" : "auto", cursor: zoomed ? "grab" : "default" },
         onPointerDown: (event) => {
-          if (event.button !== 0 || shown.current.scale <= 1 || !img.current) return;
+          if (event.button !== 0 || !event.isPrimary || shown.current.scale <= 1 || !img.current) return;
           const r = img.current.getBoundingClientRect();
           drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, from: shown.current, width: r.width, height: r.height };
           event.currentTarget.setPointerCapture?.(event.pointerId);

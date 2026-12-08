@@ -105,19 +105,23 @@ function reviewScreens(React, store, bridge) {
       const capture = usePicture(review, item, store.pictureKind(review.businessId, review.assetId, item.key) === "capture" ? "capture" : null);
       const before = usePicture(review, item, hasBefore && shown === "before" ? "beforeCapture" : null);
       // One zoom for Now and After. The live page is a native view the canvas
-      // can't scale, so it shows as it is, without the zoom buttons, and the
-      // zoom is kept for Now; a capture shown in its place zooms. The buttons
-      // show while there is a picture to zoom.
+      // can't scale, so while the zoom is anything but fit After shows its
+      // capture at that zoom instead, and Reset (or zooming back to fit) brings
+      // the live page back (Buzz's native view can't sit under a picture, so it is
+      // closed while zoomed and opens again at fit). The toolbar says a capture is
+      // showing. With no capture the live page shows as it is,
+      // without the zoom buttons. The buttons show while there is a picture to zoom.
       const [zoom, setZoom] = React.useState(null);
-      const zoomable = shown === "before" ? !!before : !bridge.browser && !!capture;
-      const toolbar = hasBefore || zoomable ? [Caption(item.title), h(Actions, { key: "tools" },
+      const zoomable = shown === "before" ? !!before : !!capture;
+      const live = !!bridge.browser && !(zoom && capture);
+      const toolbar = hasBefore || zoomable ? [Caption(shown === "after" && bridge.browser && !live ? `${item.title} · capture while zoomed` : item.title), h(Actions, { key: "tools" },
         hasBefore ? h(Tabs, { key: "toggle", variant: "segmented", label: "Show", value: shown, onChange: setWhich,
           items: [{ value: "before", label: "Now" }, { value: "after", label: "After" }] }) : null,
         zoomable ? h(ZoomControls, { key: "zoom", zoom, onZoom: setZoom }) : null)] : null;
       if (shown === "before") return h(Canvas, { label: `The page now: ${item.title}`, toolbar, fit: !!bridge.browser }, h(Zoom, { src: before, alt: `${item.title}: now`, zoom, onZoom: setZoom }));
       // The live page over its capture: the capture shows until the page paints.
       return h(Canvas, { label: `The work: ${item.title}`, toolbar, fit: !!bridge.browser },
-        bridge.browser
+        live
           ? h(ui.Layers, { key: link }, capture ? h(CanvasImage, { src: capture, alt: item.title }) : null,
               h(bridge.browser, { url: link, storage: "black4-review-work", label: `The work: ${item.title}` }))
           : capture ? h(Zoom, { src: capture, alt: item.title, zoom, onZoom: setZoom })
