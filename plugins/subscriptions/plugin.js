@@ -2662,7 +2662,7 @@ register(async(delivery,conversation,runtime,settings)=>{
   const code=await process.exited;if(stopped)return;if(code!==0||protocolError)throw new Error('Claude could not finish. Check your subscription connection in Settings.');
   const result=stream?stream.result():JSON.parse(stdout);if(!result||result.is_error||!result.session_id)throw new Error('Claude did not complete successfully.');
   if (!delivery.signal.aborted && delivery.current()) c.remember(result.session_id);
-  if(!c.finalSent()&&delivery.current()&&!delivery.signal.aborted&&result.result?.trim())await kit.reply(delivery.agent,conversation,result.result);
+  if(!c.finalSent()&&delivery.current()&&!delivery.signal.aborted&&result.result?.trim()&&result.result.trim()!=='[no reply]')await kit.reply(delivery.agent,conversation,result.result);
  }catch(error){runtime.sessions.delete(conversation.key);if(!stopped)throw error;}
  finally{delivery.signal.removeEventListener('abort',stop);if(stopped)runtime.sessions.delete(conversation.key);if(c&&!consumed)c.prompt.restore();try{await close();}finally{await c?.server.close();}}
 });
@@ -2701,7 +2701,7 @@ register(async(delivery,conversation,runtime,settings)=>{
   if(stopped||delivery.signal.aborted||!delivery.current())return;
   if(result.stopReason!=='end_turn')throw new Error('Grok stopped: '+result.stopReason);
   c.remember(id);
-  if(!c.finalSent()&&text.trim())await kit.reply(delivery.agent,conversation,text);
+  if(!c.finalSent()&&text.trim()&&text.trim()!=='[no reply]')await kit.reply(delivery.agent,conversation,text);
  }catch(error){runtime.sessions.delete(conversation.key);if(!stopped)throw error;}
  finally{delivery.signal.removeEventListener('abort',stop);if(stopped)runtime.sessions.delete(conversation.key);if(c&&!consumed)c.prompt.restore();try{await client?.close();}finally{await c?.server.close();}}
 });
@@ -2743,7 +2743,7 @@ register(async(delivery,conversation,runtime,settings)=>{
   if(stopped||delivery.signal.aborted||!delivery.current())return;
   if(result.stopReason!=='end_turn')throw new Error('Antigravity stopped: '+result.stopReason);
   c.remember(id);
-  if(!c.finalSent()&&text.trim())await kit.reply(delivery.agent,conversation,text);
+  if(!c.finalSent()&&text.trim()&&text.trim()!=='[no reply]')await kit.reply(delivery.agent,conversation,text);
  }catch(error){runtime.sessions.delete(conversation.key);if(!stopped)throw error;}
  finally{delivery.signal.removeEventListener('abort',stop);if(stopped)runtime.sessions.delete(conversation.key);if(c&&!consumed)c.prompt.restore();try{await client?.close();}finally{await c?.server.close();}}
 });
@@ -2783,7 +2783,7 @@ register(async(delivery,conversation,runtime,settings)=>{
   if(failure||code!==0)throw new Error(/401|unauthori[sz]ed|sign in|log ?in/i.test(failure)?'Codex is not signed in. Sign in with ChatGPT in this agent’s Settings.':'Codex could not finish'+(failure?': '+failure.slice(0,300):'. Check your ChatGPT sign-in in Settings.'));
   if(!thread)throw new Error('Codex did not start a session.');
   if(!delivery.signal.aborted&&delivery.current())c.remember(thread);
-  if(!c.finalSent()&&delivery.current()&&!delivery.signal.aborted&&text.trim())await kit.reply(delivery.agent,conversation,text);
+  if(!c.finalSent()&&delivery.current()&&!delivery.signal.aborted&&text.trim()&&text.trim()!=='[no reply]')await kit.reply(delivery.agent,conversation,text);
  }catch(error){runtime.sessions.delete(conversation.key);if(!stopped)throw error;}
  finally{delivery.signal.removeEventListener('abort',stop);if(stopped)runtime.sessions.delete(conversation.key);if(c&&!consumed)c.prompt.restore();try{await close();}finally{await c?.server.close();}}
 });
