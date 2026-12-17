@@ -2904,6 +2904,24 @@ function Conversations({config,onChange,disabled}){
   h(SectionTitle,{title:'Conversations'}),
   h(Group,null,...rows));
 }
+// Claude only: what the owner's own turns in a private chat with the agent may use. Both are off
+// by default; every other turn keeps the plugin's own limits (claude.js, claudeAccess).
+const OWNER_ACCESS = [
+ { id: 'claudeConnectors', title: 'Your connectors', description: 'Load your claude.ai connectors and MCP servers. Each call still needs Full access or an allow rule in your Claude settings.',
+   values: [false, true], label: value => value ? 'On' : 'Off' },
+ { id: 'claudePermissions', title: 'Permissions', description: 'My Claude settings: your settings.json rules and default mode, plus Buzz tools. Full access: no permission checks.',
+   values: ['buzz', 'own', 'full'], label: value => ({ buzz: 'Plugin default', own: 'My Claude settings', full: 'Full access' })[value] },
+];
+const OWNER_ACCESS_NOTE = 'Only for your own messages in a DM or Solo chat where you and this agent are the only members. Everywhere else it keeps the plugin\u2019s limits. This avoids mixing in other people\u2019s messages; it is not a security boundary, because a turn can still use this computer.';
+function OwnerAccess({config,onChange,disabled}){
+ return h('div',null,
+  h(SectionTitle,{title:'Your private chats with it'}),
+  Note(OWNER_ACCESS_NOTE),
+  h(Group,null,...OWNER_ACCESS.map(row => h(Row,{key:row.id,title:row.title,description:row.description,
+   trailing:h(Pill,{label:row.title,value:String(row.values.includes(config?.[row.id])?config[row.id]:row.values[0]),disabled,
+    options:row.values.map(value=>({id:String(value),label:row.label(value)})),
+    onChange:id=>onChange({...config,[row.id]:row.values.find(value=>String(value)===id)})})}))));
+}
 function Create(props){
  const {config,onChange,disabled}=props;
  return h(Stack,null,
@@ -2923,7 +2941,7 @@ function Settings({agent,save,settingsContent,settingsHost,settingsSection}){
   setBusy(true);
   try {
    await save(config);
-   if (Object.hasOwn(draft,'scope')) resetSessions(runtimes.get(agent.key));
+   if (['scope','claudeConnectors','claudePermissions'].some(key=>Object.hasOwn(draft,key))) resetSessions(runtimes.get(agent.key));
    setDraft({});
    setError('');
   } catch(e) { setError(String(e?.message||e)); }
@@ -2937,6 +2955,7 @@ function Settings({agent,save,settingsContent,settingsHost,settingsSection}){
   identity&&h(TextField,{label:'Instructions',rows:8,maxLength:20000,value:config.instructions||'',disabled:busy,onChange:instructions=>update({...config,instructions})}),
   runtime&&h(Machine,{agent,disabled:busy}),
   runtime&&h(Conversations,props),
+  runtime&&spec.provider==='claude'&&h(OwnerAccess,props),
   dirty&&h(Actions,null,
    h(Button,{disabled:busy,onClick:()=>{setDraft({});setError('');}},'Discard'),
    h(Button,{type:'submit',variant:'prominent',loading:busy},busy?'Saving…':'Save')),
@@ -2950,11 +2969,13 @@ function register(run){agents.register({id:spec.provider,title:spec.title,descri
  protectionUnavailable:'This plugin does not implement protected execution.',
  run: delivery => schedule(delivery, run)
 });}
-async function context(delivery,conversation,runtime,settings){
- const key=conversation.key,generation=runtime.generation;
+// `place.slot` keeps a provider session apart from the conversation's usual one, and `place.folder`
+// gives the turn its own working folder (Claude's owner-access turns). Others pass nothing.
+async function context(delivery,conversation,runtime,settings,place={}){
+ const key=place.slot??conversation.key,generation=runtime.generation;
  const saved=runtime.sessions.get(key);
  const previous=settings.freshSessionAfter&&saved?.turns>=settings.freshSessionAfter?undefined:saved;
- const cwd=await host.resolveDirectory('~/.buzz/SUB_AGENTS/'+spec.provider+'/'+delivery.agent.key);
+ const cwd=await host.resolveDirectory('~/.buzz/SUB_AGENTS/'+spec.provider+'/'+delivery.agent.key+(place.folder??''));
  const prompt=await kit.turnPrompt(delivery,conversation,{cursor:previous?.cursor});
  try {
  const text=limitReplyContext(prompt.text,settings.contextMessageLimit);
@@ -3127,21 +3148,75 @@ function claudePromptStream() {
  return { read, initialized, result: () => result };
 }
 
+// Owner access (the agent's Settings, "Your private chats with it"). A turn widens only when the
+// agent's own owner wrote the message that woke it, as a mention, AND the conversation's only
+// members are the owner and this agent (a 1:1 DM, or a Solo chat with just this agent), so no
+// one else's messages are in its context. Any other turn, and any turn where either can't be
+// told, gets the plugin's usual flags. Widened turns keep their own Claude session and their own
+// working folder. This keeps owner data from leaking by accident; it is not a security boundary.
+const CLAUDE_TOOLS='Read,Glob,Grep,Bash,Edit,Write,WebFetch,WebSearch,mcp__buzz';
+function ownerTurn(delivery){
+ const trigger=delivery?.trigger,owner=delivery?.agent?.owner,author=trigger?.event?.pubkey;
+ return trigger?.type==='mention'&&typeof owner==='string'&&owner!==''&&author===owner;
+}
+function ownerAccessWanted(config){
+ return config?.claudeConnectors===true||['own','full'].includes(config?.claudePermissions);
+}
+// The conversation's members, read with the agent's own member_list tool: true only when every
+// line is a member key and they are exactly the owner, or the owner and this agent.
+async function onlyOwnerHere(delivery,conversation){
+ try{
+  const owner=delivery?.agent?.owner,self=delivery?.agent?.pubkey;
+  if(typeof owner!=='string'||!owner||typeof conversation?.channel!=='string'||!conversation.channel)return false;
+  const handler=kit.tools(delivery.agent,conversation,{read:async()=>{throw new Error('No files here.');}});
+  const response=await handler({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'member_list',arguments:{channel:conversation.channel,limit:5}}});
+  const result=response?.result;
+  if(!result||result.isError||!Array.isArray(result.content))return false;
+  const text=result.content.find(part=>part?.type==='text')?.text;
+  return membersOnlyOwner(text,owner,self);
+ }catch{return false;}
+}
+function membersOnlyOwner(text,owner,self){
+ if(typeof text!=='string')return false;
+ const lines=text.split('\n').filter(line=>line.trim());
+ if(!lines.length)return false;
+ const keys=lines.map(line=>/^([0-9a-f]{64})(?:\s|$)/.exec(line)?.[1]);
+ if(keys.some(key=>!key))return false;
+ return keys.includes(owner)&&keys.every(key=>key===owner||(typeof self==='string'&&self!==''&&key===self));
+}
+function claudeAccess(delivery,privateChat){
+ const config=delivery?.config,mine=ownerTurn(delivery)&&privateChat===true;
+ const connectors=mine&&config?.claudeConnectors===true;
+ const permissions=mine&&['own','full'].includes(config?.claudePermissions)?config.claudePermissions:'buzz';
+ return {connectors,permissions,widened:connectors||permissions!=='buzz'};
+}
+function claudeAccessArgs(access,mcpConfig){
+ const args=[];
+ if(access.permissions==='full')args.push('--permission-mode','bypassPermissions');
+ else if(access.permissions==='own')args.push('--allowedTools','mcp__buzz');
+ else args.push('--permission-mode','dontAsk','--tools','default','--allowedTools',CLAUDE_TOOLS);
+ if(!access.connectors)args.push('--strict-mcp-config');
+ args.push('--mcp-config',mcpConfig);
+ return args;
+}
 register(async(delivery,conversation,runtime,settings)=>{
  if(disposed||delivery.signal.aborted||!delivery.current())return;
+ const privateChat=ownerTurn(delivery)&&ownerAccessWanted(delivery.config)&&await onlyOwnerHere(delivery,conversation);
+ if(disposed||delivery.signal.aborted||!delivery.current())return;
+ const access=claudeAccess(delivery,privateChat),slot=access.widened?conversation.key+'\u0000owner':conversation.key;
  let c,process,closing,consumed=false,stopped=false;
  const close=()=>closing??=process?.kill();
  const stop=async()=>{stopped=true;await close();};
  delivery.signal.addEventListener('abort',stop,{once:true});delivery.interruptible?.(stop);
  try{
-  c=await context(delivery,conversation,runtime,settings);
+  c=await context(delivery,conversation,runtime,settings,access.widened?{slot,folder:'-owner'}:{});
   if(stopped||disposed||delivery.signal.aborted||!delivery.current())return;
   const model=delivery.model||delivery.config?.model||spec.defaultModel,effort=delivery.effort||delivery.config?.effort;
   const stream = windows && c.system.length > 24000 ? claudePromptStream() : null;
   const promptArgs = stream
    ? ['--input-format','stream-json','--output-format','stream-json','--verbose','--system-prompt-snapshot','off']
    : ['--output-format','json','--system-prompt',c.system];
-  const args=['-p',...promptArgs,'--permission-mode','dontAsk','--tools','default','--allowedTools','Read,Glob,Grep,Bash,Edit,Write,WebFetch,WebSearch,mcp__buzz','--strict-mcp-config','--mcp-config',JSON.stringify({mcpServers:{buzz:{type:'http',url:c.server.url,headers:Object.fromEntries(c.server.headers.map(h=>[h.name,h.value]))}}}),'--model',model];
+  const args=['-p',...promptArgs,...claudeAccessArgs(access,JSON.stringify({mcpServers:{buzz:{type:'http',url:c.server.url,headers:Object.fromEntries(c.server.headers.map(h=>[h.name,h.value]))}}})),'--model',model];
   if(effort)args.push('--effort',effort);if(c.previous)args.push('--resume',c.previous.id);
   let stdout='', protocolError=false;
   process=await spawn(args,{cwd:c.cwd,onStdout:chunk=>{
@@ -3163,13 +3238,13 @@ register(async(delivery,conversation,runtime,settings)=>{
    input=JSON.stringify({type:'user',session_id:'',parent_tool_use_id:null,message:{role:'user',content:c.prompt.text}})+'\n';
   }
   delivery.acknowledged?.();await process.end(input);consumed=true;
-  const code=await process.exited;if(stopped)return;if(code!==0||protocolError)throw new Error('Claude could not finish. Check your subscription connection in Settings.');
+  const code=await process.exited;if(stopped)return;if(code!==0||protocolError)throw new Error(access.widened?'Claude could not finish with your private-chat access. Full access can be turned off by your Claude settings; check them, or your subscription connection in Settings.':'Claude could not finish. Check your subscription connection in Settings.');
   const result=stream?stream.result():JSON.parse(stdout);if(!result||result.is_error||!result.session_id)throw new Error('Claude did not complete successfully.');
   usageStore.record(delivery.agent, spec.provider, result.usage);
   if (!delivery.signal.aborted && delivery.current()) c.remember(result.session_id);
   if(!c.finalSent()&&delivery.current()&&!delivery.signal.aborted&&result.result?.trim())await kit.reply(delivery.agent,conversation,result.result);
- }catch(error){runtime.sessions.delete(conversation.key);if(!stopped)throw error;}
- finally{delivery.signal.removeEventListener('abort',stop);if(stopped)runtime.sessions.delete(conversation.key);if(c&&!consumed)c.prompt.restore();try{await close();}finally{await c?.server.close();}}
+ }catch(error){runtime.sessions.delete(slot);if(!stopped)throw error;}
+ finally{delivery.signal.removeEventListener('abort',stop);if(stopped)runtime.sessions.delete(slot);if(c&&!consumed)c.prompt.restore();try{await close();}finally{await c?.server.close();}}
 });
 break;
 }

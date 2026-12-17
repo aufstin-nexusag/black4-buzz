@@ -2689,6 +2689,24 @@ function Conversations({config,onChange,disabled}){
   h(SectionTitle,{title:'Conversations'}),
   h(Group,null,...rows));
 }
+// Claude only: what the owner's own turns in a private chat with the agent may use. Both are off
+// by default; every other turn keeps the plugin's own limits (claude.js, claudeAccess).
+const OWNER_ACCESS = [
+ { id: 'claudeConnectors', title: 'Your connectors', description: 'Load your claude.ai connectors and MCP servers. Each call still needs Full access or an allow rule in your Claude settings.',
+   values: [false, true], label: value => value ? 'On' : 'Off' },
+ { id: 'claudePermissions', title: 'Permissions', description: 'My Claude settings: your settings.json rules and default mode, plus Buzz tools. Full access: no permission checks.',
+   values: ['buzz', 'own', 'full'], label: value => ({ buzz: 'Plugin default', own: 'My Claude settings', full: 'Full access' })[value] },
+];
+const OWNER_ACCESS_NOTE = 'Only for your own messages in a DM or Solo chat where you and this agent are the only members. Everywhere else it keeps the plugin\u2019s limits. This avoids mixing in other people\u2019s messages; it is not a security boundary, because a turn can still use this computer.';
+function OwnerAccess({config,onChange,disabled}){
+ return h('div',null,
+  h(SectionTitle,{title:'Your private chats with it'}),
+  Note(OWNER_ACCESS_NOTE),
+  h(Group,null,...OWNER_ACCESS.map(row => h(Row,{key:row.id,title:row.title,description:row.description,
+   trailing:h(Pill,{label:row.title,value:String(row.values.includes(config?.[row.id])?config[row.id]:row.values[0]),disabled,
+    options:row.values.map(value=>({id:String(value),label:row.label(value)})),
+    onChange:id=>onChange({...config,[row.id]:row.values.find(value=>String(value)===id)})})}))));
+}
 function Create(props){
  const {config,onChange,disabled}=props;
  return h(Stack,null,
@@ -2708,7 +2726,7 @@ function Settings({agent,save,settingsContent,settingsHost,settingsSection}){
   setBusy(true);
   try {
    await save(config);
-   if (Object.hasOwn(draft,'scope')) resetSessions(runtimes.get(agent.key));
+   if (['scope','claudeConnectors','claudePermissions'].some(key=>Object.hasOwn(draft,key))) resetSessions(runtimes.get(agent.key));
    setDraft({});
    setError('');
   } catch(e) { setError(String(e?.message||e)); }
@@ -2722,6 +2740,7 @@ function Settings({agent,save,settingsContent,settingsHost,settingsSection}){
   identity&&h(TextField,{label:'Instructions',rows:8,maxLength:20000,value:config.instructions||'',disabled:busy,onChange:instructions=>update({...config,instructions})}),
   runtime&&h(Machine,{agent,disabled:busy}),
   runtime&&h(Conversations,props),
+  runtime&&spec.provider==='claude'&&h(OwnerAccess,props),
   dirty&&h(Actions,null,
    h(Button,{disabled:busy,onClick:()=>{setDraft({});setError('');}},'Discard'),
    h(Button,{type:'submit',variant:'prominent',loading:busy},busy?'Saving…':'Save')),
@@ -2735,11 +2754,13 @@ function register(run){agents.register({id:spec.provider,title:spec.title,descri
  protectionUnavailable:'This plugin does not implement protected execution.',
  run: delivery => schedule(delivery, run)
 });}
-async function context(delivery,conversation,runtime,settings){
- const key=conversation.key,generation=runtime.generation;
+// `place.slot` keeps a provider session apart from the conversation's usual one, and `place.folder`
+// gives the turn its own working folder (Claude's owner-access turns). Others pass nothing.
+async function context(delivery,conversation,runtime,settings,place={}){
+ const key=place.slot??conversation.key,generation=runtime.generation;
  const saved=runtime.sessions.get(key);
  const previous=settings.freshSessionAfter&&saved?.turns>=settings.freshSessionAfter?undefined:saved;
- const cwd=await host.resolveDirectory('~/.buzz/SUB_AGENTS/'+spec.provider+'/'+delivery.agent.key);
+ const cwd=await host.resolveDirectory('~/.buzz/SUB_AGENTS/'+spec.provider+'/'+delivery.agent.key+(place.folder??''));
  const prompt=await kit.turnPrompt(delivery,conversation,{cursor:previous?.cursor});
  try {
  const text=limitReplyContext(prompt.text,settings.contextMessageLimit);
