@@ -313,3 +313,72 @@ test("a host Black 4 won't ask until the person approves is waiting, not down, a
   assert.equal(await fleet.approve(), false, "nothing left to approve");
   off(); fleet.dispose();
 });
+
+test("refresh discovers new cloud hosts and shows directory errors alongside existing host reports", async () => {
+  const time = clock();
+  const f = fixture();
+  let online = true;
+  const fleet = fleetCollector(f.ctx, { ...f, viewerKey: () => VIEWER, ...time,
+    hosts: () => f.hosts,
+    async refreshHosts() {
+      if (online && !f.hosts.some((host) => host.id === "new-cloud")) {
+        f.hosts.push({ id: "new-cloud", kind: "cloud", label: "New Cloud" });
+      }
+      return online;
+    },
+  });
+  const off = fleet.subscribe(() => {});
+  await time.advance(0);
+  assert.ok(fleet.snapshot().subscriptions.hosts.some((host) => host.id === "new-cloud" && host.live));
+  online = false;
+  await fleet.refresh({ remote: true });
+  assert.equal(fleet.snapshot().subscriptions.directoryUnavailable, true);
+  assert.ok(fleet.snapshot().subscriptions.rows.some((row) => row.locationId === "new-cloud"));
+  off(); fleet.dispose();
+});
+
+test("summary subscribers skip typing/agentActivity leases and pause completely while Buzz is hidden", async () => {
+  const time = clock();
+  const f = fixture();
+  let visible = true;
+  let typingSubs = 0;
+  let activityActivates = 0;
+  let activityReleases = 0;
+  let hostCalls = 0;
+  const alphaSession = f.ctx.reflect.get("communityReader").retained({ viewer: VIEWER, communityOrigin: A }).session;
+  alphaSession.typing = { ...alphaSession.typing, subscribe: () => { typingSubs += 1; return () => {}; } };
+  alphaSession.agentActivity = {
+    ...alphaSession.agentActivity,
+    subscribe: () => () => {},
+    activate: () => { activityActivates += 1; return () => { activityReleases += 1; }; },
+  };
+  const fleet = fleetCollector(f.ctx, {
+    ...f,
+    viewerKey: () => VIEWER,
+    ...time,
+    isVisible: () => visible,
+    askMachine: async (...args) => { hostCalls += 1; return f.askMachine(...args); },
+  });
+  const offSummary = fleet.subscribe(() => {}, { detail: "summary" });
+  await time.advance(0);
+  assert.equal(typingSubs, 0, "sidebar summary subscriber does not watch typing streams");
+  assert.equal(activityActivates, 0, "sidebar summary subscriber does not activate agentActivity leases");
+  const afterStartCalls = hostCalls;
+  await time.advance(35_000);
+  assert.equal(hostCalls, afterStartCalls, "summary mode does not poll hosts every 30 s (waits 120 s)");
+
+  const offFull = fleet.subscribe(() => {}, { detail: "full" });
+  await time.advance(0);
+  assert.equal(typingSubs, 1, "opening Command Center upgrades to full typing subscription");
+  assert.equal(activityActivates, 1, "opening Command Center activates agentActivity lease");
+  const afterUpgradeCalls = hostCalls;
+
+  visible = false;
+  await time.advance(60_000);
+  assert.equal(hostCalls, afterUpgradeCalls, "hidden window triggers zero background host polls");
+
+  offFull();
+  assert.equal(activityReleases, 1, "closing Command Center releases agentActivity lease immediately");
+  offSummary();
+  fleet.dispose();
+});

@@ -4,6 +4,7 @@
 // and people, no network.
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import { fakeAuthKit, fakeMcp, fakeDoor, https, freshPlugin, settle, until, AUTHKIT } from "./fakes.mjs";
 
 import { apply as applyStaff } from "../plugins/staff/plugin.js";
@@ -76,7 +77,7 @@ function server({ listed = ["whoami", "find_tools", "call_tool"], links = [], re
  * agents.register (to make it throw). `types` holds the registered agent types.
  * By default the person signed in earlier in this Buzz run (no automatic
  * link); `signedIn: false` starts signed out, to click Sign in. */
-async function harness(t, black4, { viewer = VIEWER, plugin = true, register, signedIn = true, authkit = fakeAuthKit(), agentctl, agents: moreAgents = {}, origin, staff = true, hostRequest } = {}) {
+async function harness(t, black4, { viewer = VIEWER, plugin = true, register, signedIn = true, authkit = fakeAuthKit(), agentctl, agents: moreAgents = {}, origin, staff = true, hostRequest, services: seeded = {} } = {}) {
   const { apply, signInStore } = await freshPlugin();
   const mcp = fakeMcp(authkit, { answer: (message) => black4.answer(message) });
   mcp.renew = null; // the server below answers renew_signin
@@ -94,7 +95,7 @@ async function harness(t, black4, { viewer = VIEWER, plugin = true, register, si
   const relayListeners = new Set();
   const relay = { viewer, origin, session: {} };
   let teamMark;
-  const services = new Map();
+  const services = new Map(Object.entries(seeded));
   // Children sit in props as well, as React keeps them, for components that render their children.
   const h = (type, props, ...children) => { const kids = children.flat(); return { type, props: { ...(props ?? {}), children: kids }, children: kids }; };
   const ctx = {
@@ -150,6 +151,7 @@ async function harness(t, black4, { viewer = VIEWER, plugin = true, register, si
   const whole = () => expand(card.component());
   return {
     view,
+    services,
     teamMark,
     whole,
     types,
@@ -555,6 +557,7 @@ test("a declined, expired or cancelled approval keeps today's words on the step 
   black4.renew.polls = ["pending"];
   const { remote } = hardwareType(ui);
   const made = remote.provision(provisionArgs());
+  made.catch(() => {}); // Cancel refuses it before the check below listens; unheard, that fails the test.
   await until(() => /LINK-CODE/.test(ui.wholeText()), { what: "the code" });
   await ui.clickAnywhere("Cancel");
   await assert.rejects(made, APPROVAL_WORDS, "cancelled");
@@ -950,4 +953,173 @@ test("Core offers only the current customer's cloud. Staff sees all known hosts 
   black4.kind = "customer";
   await ui.clickAnywhere("Reconnect");
   assert.deepEqual(list(), []);
+});
+
+test("refreshing cloud hosts with nested capabilities preserves host scope for mounted agent screens", async (t) => {
+  const alpha = "alpha.example.test";
+  let canBuildSelf = true;
+  const rows = () => [{
+    hostId: "alpha",
+    label: "Alpha Cloud",
+    kind: "cloud",
+    transport: "vpc_proxy",
+    businessId: "business-alpha",
+    communityHost: alpha,
+    canManage: true,
+    capabilities: { canUse: true, canBuildSelf, canAssign: true, canPublishTeam: true, canManagePool: true },
+  }];
+  const black4 = server({ kind: "staff" });
+  const agentctlCalls = [];
+  const json = (body) => ({ status: 200, body: JSON.stringify(body), headers: {} });
+  const ui = await harness(t, black4, {
+    staff: false,
+    origin: `wss://${alpha}/`,
+    hostRequest(input) {
+      if (input.url === "https://api.black4.ai/v1/agent-hosts") return json({ hosts: rows() });
+      if (/^https:\/\/api\.black4\.ai\/v1\/agent-hosts\/alpha\/agentctl/.test(input.url)) {
+        agentctlCalls.push(JSON.parse(input.body));
+        return json({ ok: true, instructions: "Be helpful." });
+      }
+    },
+  });
+  await until(() => [...ui.types].some((type) => type.id === "cloud-alpha"), { what: "Alpha Cloud type" });
+  const remote = [...ui.types].find((type) => type.id === "cloud-alpha").remote;
+  const staff = ui.services.get("black4Staff");
+  const staffBridge = staff.attach({
+    hosts: [],
+    request: async () => { throw new Error("unused"); },
+  });
+  t.after(() => staffBridge.dispose());
+  assert.ok(staffBridge, "staff bridge available");
+
+  const initialHost = staffBridge.hosts().find((host) => host.id === "alpha");
+  assert.ok(initialHost, "initial host present");
+
+  // Force a second host discovery past the 30s cache TTL, as Command Center polling does.
+  const realNow = Date.now;
+  let offset = 60_000;
+  Date.now = () => realNow() + offset;
+  t.after(() => { Date.now = realNow; });
+
+  assert.equal(await staffBridge.refreshHosts(), true);
+  assert.equal(staffBridge.hosts().find((host) => host.id === "alpha"), initialHost, "unchanged host with nested capabilities keeps object identity");
+  assert.equal(await remote.instructions.get({ pubkey: "c".repeat(64) }), "Be helpful.");
+
+  // Even if capabilities change while a profile screen stays mounted, the same authorized host still resolves.
+  canBuildSelf = false;
+  offset += 60_000;
+  assert.equal(await staffBridge.refreshHosts(), true);
+  assert.equal(staffBridge.hosts().find((host) => host.id === "alpha")?.capabilities?.canBuildSelf, false);
+  assert.equal(await remote.instructions.get({ pubkey: "c".repeat(64) }), "Be helpful.");
+  assert.equal(agentctlCalls.filter((call) => call.op === "instructions.get").length, 2);
+});
+
+test("black4Staff.call allows Context MCP tools for Staff and still refuses non-allowlisted tools", async (t) => {
+  const black4 = server({ kind: "staff", listed: ["whoami", "find_tools", "call_tool", "get_business_context"] });
+  const origAnswer = black4.answer;
+  black4.answer = (message) => {
+    if (message.method === "tools/call") {
+      const p = message.params;
+      if (p.name === "get_business_context") {
+        black4.calls.push({ name: p.name, args: p.arguments, via: p.name });
+        return { result: ok({ businessId: p.arguments.businessId, context: { state: "read", documents: [] } }) };
+      }
+      if (p.name === "call_tool" && p.arguments?.name === "get_goals_and_jobs") {
+        black4.calls.push({ name: p.arguments.name, args: p.arguments.arguments, via: "call_tool" });
+        return { result: ok({ businessId: p.arguments.arguments.businessId, goals: [], unlinkedJobs: [], gaps: { goalsWithoutJobs: [], jobsMissingSkills: [], jobsNotHealthy: [] }, asOf: "2026-12-13T00:00:00Z" }) };
+      }
+      if (p.name === "call_tool" && p.arguments?.name === "save_context_document") {
+        black4.calls.push({ name: p.arguments.name, args: p.arguments.arguments, via: "call_tool" });
+        return { result: ok({ id: "doc-1", path: p.arguments.arguments.path, revision: 1 }) };
+      }
+    }
+    return origAnswer(message);
+  };
+  const ui = await harness(t, black4, { staff: false });
+  const staff = ui.services.get("black4Staff");
+  const staffBridge = staff.attach({ hosts: [], request: async () => { throw new Error("unused"); } });
+  t.after(() => staffBridge.dispose());
+  await until(() => staffBridge.active(), { what: "staff bridge active" });
+
+  const listed = await staffBridge.call("get_business_context", { businessId: "biz-1", bodies: false });
+  assert.ok(listed);
+  const saved = await staffBridge.call("save_context_document", { businessId: "biz-1", path: "NOTES.md", body: "# Notes", note: "Add note" });
+  assert.ok(saved);
+  assert.ok(black4.calls.some((c) => c.name === "get_business_context" && c.via === "get_business_context" && c.args.businessId === "biz-1"));
+  assert.ok(black4.calls.some((c) => c.name === "save_context_document" && c.via === "call_tool" && c.args.path === "NOTES.md"));
+
+  await staffBridge.call("get_goals_and_jobs", { businessId: "biz-1" });
+  assert.ok(black4.calls.some((c) => c.name === "get_goals_and_jobs" && c.via === "call_tool" && c.args.businessId === "biz-1"), "Goals & Jobs reads through the bridge");
+  assert.throws(() => staffBridge.call("query_warehouse", { businessId: "biz-1", sql: "select 1" }), /unavailable/i);
+  assert.throws(() => staffBridge.call("delete_crm_contact", { id: "x" }), /unavailable/i);
+});
+
+test("Black 4 Staff moved: staff on the old Git copy get one card, and Update installs the private release", async (t) => {
+  const black4 = server({ kind: "staff", listed: ["whoami", "find_tools", "call_tool"] });
+  const sha = "a".repeat(64);
+  const releaseUrl = "https://api.black4.ai/api/v1/agent-hosts/buzz/staff-plugin/download/tok.sig/black4-staff.json";
+  const asked = [];
+  let source = "git";
+  const installs = [];
+  const shown = [];
+  let pick;
+  const installer = {
+    sources: ["git", "url"],
+    getInstallationSource: (id) => (id === "ai.black4.staff" ? source : "folder"),
+    getInstallationStatus: () => "installed",
+    subscribeInstallationStatus: () => () => {},
+    requestInstall: async (input) => { installs.push(input); source = "url"; return "updated"; },
+  };
+  const notices = { show: (notice) => { shown.push(notice); return new Promise((resolve) => { pick = resolve; }); } };
+  const ui = await harness(t, black4, {
+    staff: false,
+    services: { pluginInstaller: installer, notices },
+    hostRequest(input) {
+      if (input.url === "https://api.black4.ai/v1/agent-hosts/buzz/staff-plugin") {
+        asked.push(input.headers.authorization);
+        return { status: 200, headers: {}, body: JSON.stringify({ id: "ai.black4.staff", commit: "3eb2a88", sha256: sha, url: releaseUrl, expiresAt: "2026-12-13T03:00:00Z" }) };
+      }
+    },
+  });
+  await until(() => shown.length === 1, { what: "the moved card" });
+  assert.equal(shown[0].title, "Black 4 Staff moved");
+  pick("move");
+  await until(() => installs.length === 1, { what: "the install request" });
+  assert.deepEqual({ ...installs[0] }, { id: "ai.black4.staff", url: releaseUrl, sha256: sha });
+  assert.match(asked[0], /^Bearer /);
+
+  // Staff's own update checks read the same release through the bridge.
+  const staff = ui.services.get("black4Staff");
+  const bridge = staff.attach({ hosts: [], request: async () => { throw new Error("unused"); } });
+  t.after(() => bridge.dispose());
+  await until(() => bridge.active(), { what: "staff bridge active" });
+  assert.deepEqual({ ...(await bridge.staffPluginRelease()) }, { id: "ai.black4.staff", url: releaseUrl, sha256: sha });
+});
+
+// contracts/panel-tools.json is a byte-identical copy of the Black 4 side panel's tool contract
+// (canonical in joeyblack4/black4-buzz-staff). Every tool the panel calls must pass the Staff bridge.
+test("black4Staff.call lets through every tool in the side panel's contract", async (t) => {
+  const contract = JSON.parse(readFileSync(new URL("../contracts/panel-tools.json", import.meta.url), "utf8"));
+  const black4 = server({ kind: "staff", listed: ["whoami", "find_tools", "call_tool"] });
+  const ui = await harness(t, black4, { staff: false });
+  const staffBridge = ui.services.get("black4Staff").attach({ hosts: [], request: async () => { throw new Error("unused"); } });
+  t.after(() => staffBridge.dispose());
+  await until(() => staffBridge.active(), { what: "staff bridge active" });
+  const names = Object.keys(contract.tools);
+  assert.ok(names.length >= 20, "the contract lists the panel's tools");
+  for (const name of names) {
+    let pending;
+    assert.doesNotThrow(() => { pending = staffBridge.call(name, {}); }, `the Staff bridge lets ${name} through`);
+    await Promise.resolve(pending).catch(() => {});
+  }
+  assert.throws(() => staffBridge.call("query_warehouse", {}), /unavailable/i);
+  assert.throws(() => staffBridge.call("call_provider", {}), /unavailable/i);
+  assert.throws(() => staffBridge.call("call_tool", { name: "query_warehouse" }), /unavailable/i);
+  assert.throws(() => staffBridge.call("apply_approved_change", {}), /unavailable/i);
+  assert.throws(() => staffBridge.call("delete_something", {}), /unavailable/i);
+  assert.throws(() => staffBridge.call("bad-tool-name!", {}), /unavailable/i);
+  // Future Staff panel tools work without requiring a Core release.
+  let futureCall;
+  assert.doesNotThrow(() => { futureCall = staffBridge.call("save_future_staff_panel_item", { id: "1" }); });
+  await Promise.resolve(futureCall).catch(() => {});
 });

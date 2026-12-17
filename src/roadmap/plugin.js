@@ -30,7 +30,7 @@ function buzzUi(React, { nativeSelect = false } = {}) {
     robot: ["M6 6a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2l0 -4", "M12 2v2", "M9 12v9", "M15 12v9", "M5 16l4 -2", "M15 14l4 2", "M9 18h6", "M10 8v.01", "M14 8v.01"],
     link: ["M9 15l6 -6", "M11 6l.463 -.536a5 5 0 0 1 7.071 7.072l-.534 .464", "M13 18l-.397 .534a5.068 5.068 0 0 1 -7.127 0a4.972 4.972 0 0 1 0 -7.071l.524 -.463"],
     // chevron-up, chevron-down, currency-dollar, users, alert-triangle, minus
-    up: "M6 15l6 -6l6 6", down: "M6 9l6 6l6 -6",
+    up: "M6 15l6 -6l6 6", down: "M6 9l6 6l6 -6", right: "M9 6l6 6l-6 6",
     money: ["M16.7 8a3 3 0 0 0 -2.7 -2h-4a3 3 0 0 0 0 6h4a3 3 0 0 1 0 6h-4a3 3 0 0 1 -2.7 -2", "M12 3v3m0 12v3"],
     people: ["M5 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0", "M3 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2", "M16 3.13a4 4 0 0 1 0 7.75", "M21 21v-2a4 4 0 0 0 -3 -3.85"],
     alert: ["M12 9v4", "M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0z", "M12 16h.01"],
@@ -53,6 +53,7 @@ function buzzUi(React, { nativeSelect = false } = {}) {
     bulb: ["M3 12h1m8 -9v1m8 8h1m-15.4 -6.4l.7 .7m12.1 -.7l-.7 .7", "M9 16a5 5 0 1 1 6 0a3.5 3.5 0 0 0 -1 3a2 2 0 0 1 -4 0a3.5 3.5 0 0 0 -1 -3", "M9.7 17l4.6 0"],
     // external-link, pin, server, radar (Command Center), terminal, copy
     external: ["M12 6h-6a2 2 0 0 0 -2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-6", "M11 13l9 -9", "M15 4h5v5"],
+    expand: ["M16 4l4 0l0 4", "M14 10l6 -6", "M8 20l-4 0l0 -4", "M4 20l6 -6"],
     pin: ["M15 4.5l-4 4l-4 1.5l-1.5 1.5l7 7l1.5 -1.5l1.5 -4l4 -4", "M9 15l-4.5 4.5", "M14.5 4l5.5 5.5"],
     server: ["M3 4m0 3a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3z", "M3 12m0 3a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v2a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3z", "M7 8l0 .01", "M7 16l0 .01"],
     radar: ["M21 12h-8a1 1 0 1 0 -1 1v8a9 9 0 0 0 9 -9", "M16 9a5 5 0 1 0 -7 7", "M20.486 9a9 9 0 1 0 -11.482 11.495"],
@@ -64,6 +65,10 @@ function buzzUi(React, { nativeSelect = false } = {}) {
     copy: ["M7 7m0 2.667a2.667 2.667 0 0 1 2.667 -2.667h8.666a2.667 2.667 0 0 1 2.667 2.667v8.666a2.667 2.667 0 0 1 -2.667 2.667h-8.666a2.667 2.667 0 0 1 -2.667 -2.667z", "M4.012 16.737a2.005 2.005 0 0 1 -1.012 -1.737v-10c0 -1.1 .9 -2 2 -2h10c.75 0 1.158 .385 1.5 1"] };
   const h = React.createElement;
   const Fragment = React.Fragment;
+  // Every screen's kit shares one frame per React, so a screen's bar can find its panel's.
+  const frames = (buzzUi.frames ??= new WeakMap());
+  if (!frames.has(React)) frames.set(React, React.createContext?.(null) ?? null);
+  const FRAME = frames.get(React);
   /** The variants each part takes, all ones Buzz styles (kit/uses.json
    * lists the same; the canary checks them). Anything else draws the first. */
   const VARIANTS = {
@@ -88,6 +93,21 @@ function buzzUi(React, { nativeSelect = false } = {}) {
       h("div", { className: "buzz-content-header-copy" },
         h("h3", { id, className: "buzz-content-header-title" }, title),
         subtitle ? h("p", { className: "buzz-content-header-subtitle" }, subtitle) : null));
+
+  /** A part of a page you can find at a glance: a rule above it, then its icon and name, an
+   * optional `count`, and an `action` at the end of the line. `glyph` is the one its place in
+   * the sidebar has, so Reviews looks like Reviews wherever it shows. */
+  const Section = ({ title, glyph, count, action, children }) => {
+    const id = React.useId();
+    return h("section", { "data-buzz-ui": "", "aria-labelledby": id, style: { display: "grid", gap: "var(--space-3)", minWidth: 0,
+        borderTop: "1px solid var(--border-standard)", paddingTop: "var(--space-4)" } },
+      h("div", { style: { display: "flex", alignItems: "center", gap: "var(--space-2)", minWidth: 0, minHeight: "var(--space-8)" } },
+        glyph && ICON[glyph] ? h("span", { "aria-hidden": true, style: { display: "grid", flex: "none", color: "var(--text-standard)" } }, icon(ICON[glyph], 20)) : null,
+        h("h3", { id, className: "m-0 text-body text-standard", style: { fontWeight: 600, minWidth: 0, overflowWrap: "anywhere" } }, title),
+        count ? h(Badge, { tone: "neutral" }, String(count)) : null,
+        action ? h("span", { style: { marginInlineStart: "auto", flex: "none" } }, action) : null),
+      ...each(children));
+  };
 
   /** SettingsGroup.tsx: the rounded card. Every direct child is a row. */
   const Group = ({ layout, children }) =>
@@ -160,7 +180,7 @@ function buzzUi(React, { nativeSelect = false } = {}) {
    * the pill. Arrow keys move, Enter picks, Escape and a click outside close.
    * Options: { id, label, detail?, unavailable? } (unavailable: shown, not
    * pickable, unless it is the current one). */
-  const Popup = ({ label, value, options, onChange, disabled, shape = "capsule", title, placeholder = "Choose", describedBy }) => {
+  const Popup = ({ navigationIcon, label, value, options, onChange, disabled, shape = "capsule", title, placeholder = "Choose", describedBy }) => {
     const id = React.useId();
     const [open, setOpen] = React.useState(false);
     const trigger = React.useRef(null);
@@ -171,6 +191,9 @@ function buzzUi(React, { nativeSelect = false } = {}) {
       const at = trigger.current;
       if (!list || !at || typeof document === "undefined") return undefined;
       if (!open) { try { list.hidePopover?.(); } catch {} return undefined; }
+      // A selected sidebar card changes its descendants' text to white.
+      // A top-layer popover still inherits that ink, unlike a portalled menu.
+      if (navigationIcon) list.style.setProperty("--text-standard", getComputedStyle(document.documentElement).getPropertyValue("--text-standard"));
       const gap = 4;
       list.setAttribute("data-starting-style", "");
       Object.assign(list.style, { position: "fixed", margin: "0", inset: "auto", top: "0px", left: "0px" });
@@ -213,14 +236,19 @@ function buzzUi(React, { nativeSelect = false } = {}) {
       trigger.current?.focus?.();
       if (option.id !== value) onChange(option.id);
     };
-    return h("div", { "data-buzz-ui": "", className: "buzz-select text-body", "data-variant": "compact", "data-appearance": "outlined" },
+    const control = { ref: trigger, disabled, title, role: "combobox", "aria-haspopup": "listbox",
+      "aria-expanded": open, "aria-controls": `${id}-list`, "aria-label": label,
+      "aria-describedby": describedBy, "data-popup-open": open ? "" : undefined,
+      onClick: () => setOpen(value => !value),
+      onKeyDown: event => {
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setOpen(true); }
+      } };
+    return h(navigationIcon ? Fragment : "div", navigationIcon ? null :
+      { "data-buzz-ui": "", className: "buzz-select text-body", "data-variant": "compact", "data-appearance": "outlined" },
       h("span", { id: `${id}-label`, className: "sr-only" }, label),
-      h(Button, { ref: trigger, variant: "outline", size: "sm", shape, disabled, title,
-          role: "combobox", "aria-haspopup": "listbox", "aria-expanded": open, "aria-controls": `${id}-list`, "aria-label": label,
-          "aria-describedby": describedBy, "data-popup-open": open ? "" : undefined,
-          onClick: () => setOpen((value) => !value),
-          onKeyDown: (event) => { if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setOpen(true); } } },
-        shown(current, placeholder), chevron()),
+      navigationIcon
+        ? h(NavItem, { ...control, icon: navigationIcon, label: current?.label ?? placeholder, trailing: chevron() })
+        : h(Button, { ...control, variant: "outline", size: "sm", shape }, shown(current, placeholder), chevron()),
       h("div", { ref: popup, id: `${id}-list`, role: "listbox", popover: "manual", "aria-labelledby": `${id}-label`,
           "data-buzz-ui": "", className: "buzz-select-popup text-body", "data-variant": "compact",
           onKeyDown: (event) => {
@@ -263,17 +291,23 @@ function buzzUi(React, { nativeSelect = false } = {}) {
   };
   const Pill = nativeSelect ? Native : Popup;
 
-  /** Field.tsx around Textarea.tsx (AgentInstructions): label, the text, a
-   * muted description or the error. */
+  /** Field.tsx around Textarea.tsx (AgentInstructions), or around Input.tsx
+   * when `rows` is 1: label, the text, a muted description or the error. */
   const TextField = ({ label, description, error, optional = false, value, onChange, rows = 8, maxLength, placeholder, disabled, autoFocus, onKeyDown }) => {
     const id = React.useId();
     return h("div", { "data-buzz-ui": "", className: "buzz-field" },
       h("label", { className: "buzz-field-label", htmlFor: id }, label,
         optional ? h(Fragment, null, " ", h("span", { className: "buzz-field-optional" }, "Optional")) : null),
-      h("textarea", { id, rows, maxLength, placeholder, value, disabled, autoFocus, onKeyDown,
-        "data-buzz-ui": "", className: "buzz-textarea", "data-variant": "text", "data-surface": "inset", "data-appearance": "outlined",
-        "data-invalid": error ? "" : undefined, "aria-invalid": error ? "true" : undefined,
-        onChange: (event) => onChange(event.target.value) }),
+      rows === 1
+        // One line: Field around Input.tsx (ComposerLinkDialog's Text and URL).
+        ? h("input", { id, type: "text", maxLength, placeholder, value, disabled, autoFocus, onKeyDown,
+          "data-buzz-ui": "", className: "buzz-input",
+          "data-invalid": error ? "" : undefined, "aria-invalid": error ? "true" : undefined,
+          onChange: (event) => onChange(event.target.value) })
+        : h("textarea", { id, rows, maxLength, placeholder, value, disabled, autoFocus, onKeyDown,
+          "data-buzz-ui": "", className: "buzz-textarea", "data-variant": "text", "data-surface": "inset", "data-appearance": "outlined",
+          "data-invalid": error ? "" : undefined, "aria-invalid": error ? "true" : undefined,
+          onChange: (event) => onChange(event.target.value) }),
       description && !error ? h("p", { className: "buzz-field-description" }, description) : null,
       error ? h("div", { className: "buzz-field-error-track" }, h("div", { role: "alert", className: "buzz-field-error" }, error)) : null);
   };
@@ -338,19 +372,36 @@ function buzzUi(React, { nativeSelect = false } = {}) {
    * IconButton) first, the title (or custom `lead`), optional `meta` pill,
    * then `actions`. `glyph`: a dock page's own title, drawn as Buzz's pages
    * draw theirs (PanelHeaderLabel: inset, with its icon). `transparent` sits
-   * cleanly over a Page's aurora wash. */
-  const PanelHeader = ({ title, lead, meta, navigation, actions, glyph, transparent = false }) =>
-    h("header", { "data-buzz-ui": "", className: "panel-header", "data-variant": "default",
+   * cleanly over a Page's aurora wash. `hideTrailing`: a form leaves out the
+   * frame's full-page button, which would drop what was typed. */
+  const PanelHeader = ({ title, lead, meta, navigation, actions, glyph, transparent = false, hideTrailing = false }) => {
+    const frame = FRAME && React.useContext ? React.useContext(FRAME) : null;
+    React.useLayoutEffect?.(() => frame?.claim(), [frame?.claim]);
+    const trailing = hideTrailing ? null : frame?.trailing ?? null;
+    return h("header", { "data-buzz-ui": "", className: "panel-header", "data-variant": "default",
         style: transparent ? { background: "transparent", borderBottom: "none" } : undefined },
       navigation ?? null,
       h("div", { className: "panel-header-title", style: lead || meta ? { display: "flex", alignItems: "center", gap: "var(--space-2)", minWidth: 0 } : undefined },
-        ...(lead != null ? each(lead) : [glyph
+        ...(lead != null ? each(lead) : title == null ? [] : [glyph
           ? h("div", { className: "panel-header-label" },
               ICON[glyph] ? h("span", { className: "panel-header-label-icon", "aria-hidden": true }, icon(ICON[glyph], 16)) : null,
               h("h2", null, title))
           : h("h2", { className: "text-label text-primary" }, title)]),
         meta ?? null),
-      actions ? h("div", { className: "panel-header-actions" }, ...each(actions)) : null);
+      actions || trailing ? h("div", { className: "panel-header-actions" }, ...each(actions ?? null), trailing) : null);
+  };
+  /** One bar per panel: `header` is the panel's own bar until a screen inside draws a PanelHeader, which
+   * takes its place. `trailing` (the full-page button) sits at the end of whichever bar is showing. */
+  const PanelFrame = ({ header, trailing, children }) => {
+    const [claims, setClaims] = React.useState(0);
+    const claim = React.useCallback(() => { setClaims((n) => n + 1); return () => setClaims((n) => n - 1); }, []);
+    const value = React.useMemo(() => ({ claim, trailing }), [claim, trailing]);
+    return h(Subview, { header: claims ? null : header },
+      FRAME ? h(FRAME.Provider, { value }, ...each(children)) : children);
+  };
+  /** Back, saying where it goes ("All jobs"): a PanelHeader's `navigation`. */
+  const BackButton = ({ label, onClick, ...props }) =>
+    h(Button, { size: "sm", variant: "ghost", onClick, ...props }, icon(ICON.back, 16), label);
 
   /** A dock page's surface (Panel.tsx, laid out as Shared notes' page):
    * `header` (a PanelHeader) above a scrolling body. `fill`: the body has no
@@ -379,10 +430,11 @@ function buzzUi(React, { nativeSelect = false } = {}) {
   /** A panel's whole surface (a Subview's frame), which knows when it has focus. */
   const Surface = ({ label, onFocus, onBlur, children }) =>
     h("div", { "data-buzz-ui": "", role: "region", "aria-label": label, onFocus, onBlur, style: { display: "flex", flexDirection: "column", height: "100%", minHeight: 0 } }, ...each(children));
-  /** A side panel's body: Buzz leaves the inset to the panel (as GitHub's). */
-  const PanelBody = ({ fit = false, children }) =>
+  /** A side panel's body: Buzz leaves the inset to the panel (as GitHub's). `narrow`: the content sits in a
+   * reading column, as each tab's content does on Buzz's Agents page (AgentsPage.module.css `.content`: 48rem, centred). */
+  const PanelBody = ({ fit = false, narrow = false, children }) =>
     h("div", { "data-buzz-ui": "", style: { padding: "var(--space-panel-inset)", overflowY: fit ? "hidden" : "auto", minHeight: 0, flex: 1, display: "flex", flexDirection: "column", gap: "var(--space-4)", color: "var(--text-standard)" } },
-      ...each(children));
+      ...(narrow ? [h("div", { style: { display: "flex", flexDirection: "column", gap: "var(--space-4)", width: "100%", maxWidth: "48rem", marginInline: "auto" } }, ...each(children))] : each(children)));
 
   /** A child that fills the rest of a `fill` page (an embedded browser). */
   const Fill = ({ children }) => h("div", { style: { flex: 1, minHeight: 0, display: "flex" } }, ...each(children));
@@ -495,11 +547,15 @@ function buzzUi(React, { nativeSelect = false } = {}) {
           description ? h("p", { className: "buzz-empty-state-description" }, description) : null),
         action ? h("div", { className: "buzz-empty-state-action" }, action) : null));
 
+  // Host sidebar rows and kit rows reserve the same space for a 16px glyph.
+  const navigationSlot = leading => h("span", { style: { display: "inline-flex", flex: "0 0 1.25rem", justifyContent: "center", alignItems: "center" } }, leading);
+
   /** NavigationItem.tsx (variant row): a list row that opens something.
    * `multiline` lets the label wrap. */
-  const NavItem = ({ label, trailing, selected = false, multiline = false, onClick, ...props }) =>
+  const NavItem = ({ label, icon: leading, trailing, selected = false, multiline = false, onClick, ...props }) =>
     h("button", { type: "button", ...props, "data-buzz-ui": "", className: "navigation-item", "data-variant": "row",
         "data-selected": selected ? "" : undefined, "aria-current": selected ? "page" : undefined, "data-multiline": multiline ? "" : undefined, onClick },
+      leading ? navigationSlot(leading) : null,
       h("span", { className: "navigation-item-label" }, label),
       trailing == null ? null : h("span", { className: "navigation-item-trailing" }, trailing));
 
@@ -609,16 +665,20 @@ function buzzUi(React, { nativeSelect = false } = {}) {
     purple: { background: "var(--surface-categorical-purple)", color: "var(--text-categorical-purple)", mark: "var(--icon-categorical-purple)" },
   };
   const tinted = (tone) => (CATEGORICAL[tone] ? { background: CATEGORICAL[tone].background, color: CATEGORICAL[tone].color } : undefined);
-  const Chip = ({ label, glyph, picture, title, tone }) =>
-    h("span", { "data-buzz-ui": "", className: "buzz-value-chip", style: tinted(tone) },
-      // `picture`: a product's own mark (a data URL) in place of a glyph.
-      picture ? h("span", { className: "buzz-value-chip-icon", "aria-hidden": true },
-        h("img", { src: picture, alt: "", width: 14, height: 14, style: { display: "block", width: "14px", height: "14px", objectFit: "contain" } }))
+  const Chip = ({ label, glyph, picture, pictures, title, tone }) => {
+    const marks = Array.isArray(pictures) && pictures.length ? pictures.filter(Boolean).slice(0, 3) : picture ? [picture] : [];
+    return h("span", { "data-buzz-ui": "", className: "buzz-value-chip", style: tinted(tone) },
+      // `picture` / `pictures`: product marks (data URLs) on a crisp light tile so SVGs read clearly in light & dark mode.
+      marks.length ? h("span", { className: "buzz-value-chip-icon", "aria-hidden": true, style: { display: "inline-flex", alignItems: "center", gap: "2px" } },
+        ...marks.map((src, idx) => h("span", { key: idx, style: { display: "inline-flex", alignItems: "center", justifyContent: "center", width: "16px", height: "16px", borderRadius: "4px", background: "#fff", padding: "1px", boxShadow: "inset 0 0 0 1px var(--border-standard)" } },
+          h("img", { src, alt: "", width: 14, height: 14, style: { display: "block", width: "100%", height: "100%", objectFit: "contain" } }))))
         : glyph && ICON[glyph] ? h("span", { className: "buzz-value-chip-icon", "aria-hidden": true }, icon(ICON[glyph], 12)) : null,
       h("span", { className: "buzz-value-chip-text", title: title ?? (typeof label === "string" ? label : undefined) }, label));
+  };
   /** An explainer card in Diffs' card frame: a glyph on the inset tile, an
-   * eyebrow, a title and its body (a step in a flow, a question's answer). */
-  const InfoCard = ({ glyph, eyebrow, title, lead, number, tone, accent, badge, children }) => {
+   * eyebrow, a title and its body (a step in a flow, a question's answer).
+   * With `onClick`, draws as a real button so keyboard and focus rings work. */
+  const InfoCard = ({ glyph, eyebrow, title, lead, number, tone, accent, badge, onClick, children }) => {
     // `number` ("01") sits top right, across from the glyph's tile; `tone`
     // tints the tile with one of Buzz's categorical pairs; `accent` adds a
     // left highlight rule; `badge` sits beside `title`; `lead` is the
@@ -626,14 +686,25 @@ function buzzUi(React, { nativeSelect = false } = {}) {
     const tile = glyph && ICON[glyph] ? h("span", { "aria-hidden": true, style: { display: "grid", placeItems: "center", width: "var(--size-control)", height: "var(--size-control)",
       borderRadius: "var(--radius-control)", background: CATEGORICAL[tone]?.background ?? "var(--surface-inset)", color: CATEGORICAL[tone]?.mark ?? "var(--text-standard)" } }, icon(ICON[glyph], 18)) : null;
     const accentBorder = accent && CATEGORICAL[accent] ? { borderInlineStart: `3px solid ${CATEGORICAL[accent].mark}` } : undefined;
-    return h("article", { "data-buzz-ui": "", style: { ...card, ...accentBorder, display: "flex", flexDirection: "column", gap: "var(--space-2)", padding: "var(--space-4)" } },
-      number ? h("span", { className: "flex items-start justify-between gap-2" }, tile ?? h("span"), h("span", { className: "text-caption text-subtle tabular-nums" }, number)) : tile,
-      eyebrow ? h("span", { className: "text-caption text-subtle" }, eyebrow) : null,
+    const baseStyle = { ...card, ...accentBorder, display: "flex", flexDirection: "column", gap: "var(--space-2)", padding: "var(--space-4)" };
+    const content = [
+      number ? h("span", { key: "num", className: "flex items-start justify-between gap-2" }, tile ?? h("span"), h("span", { className: "text-caption text-subtle tabular-nums" }, number)) : tile,
+      eyebrow ? h("span", { key: "eye", className: "text-caption text-subtle" }, eyebrow) : null,
       title ? (badge
-        ? h("div", { className: "flex flex-wrap items-center gap-2" }, h("h3", { className: "m-0 text-label text-standard" }, title), badge)
-        : h("h3", { className: "m-0 text-label text-standard" }, title)) : null,
-      lead ? h("p", { className: "m-0 text-label-sm text-standard" }, lead) : null,
-      ...each(children));
+        ? h("div", { key: "title", className: "flex flex-wrap items-center gap-2" }, h("h3", { className: "m-0 text-label text-standard" }, title), badge)
+        : h("h3", { key: "title", className: "m-0 text-label text-standard" }, title)) : null,
+      lead ? h("p", { key: "lead", className: "m-0 text-label-sm text-standard" }, lead) : null,
+      ...each(children),
+    ];
+    if (typeof onClick === "function") {
+      return h("button", {
+        type: "button",
+        "data-buzz-ui": "",
+        onClick,
+        style: { ...baseStyle, width: "100%", textAlign: "start", cursor: "pointer", font: "inherit", color: "inherit" },
+      }, ...content);
+    }
+    return h("article", { "data-buzz-ui": "", style: baseStyle }, ...content);
   };
   /** Chips in a row that wraps. */
   const ChipRow = ({ children }) => h("div", { className: "flex flex-wrap items-center gap-2", style: { minWidth: 0 } }, ...each(children));
@@ -660,22 +731,22 @@ function buzzUi(React, { nativeSelect = false } = {}) {
    * behind the first, and a Human gate (a Switch, set, that no one can flip
    * here) before the last. `stages`: { title, detail, name, picture, glyph,
    * tone, below }; `gate`: { label }. */
-  const FlowStrip = ({ label, stages = [], gate }) => {
-    const callout = (stage) => h("span", { style: { display: "inline-flex", alignItems: "center", gap: "var(--space-2)", padding: "var(--space-1h) var(--space-3)", borderRadius: "var(--radius-control)",
+  const FlowStrip = ({ label, stages = [], gate, compact = false }) => {
+    const callout = (stage) => h("span", { style: { position: "relative", zIndex: 1, display: "inline-flex", alignItems: "center", gap: "var(--space-2)", padding: "var(--space-1h) var(--space-3)", borderRadius: "var(--radius-control)",
         border: "1px solid var(--border-standard)", background: "var(--surface-panel)", boxShadow: "var(--shadow-xs)", whiteSpace: "nowrap" } },
       h("span", { "aria-hidden": true, style: { flex: "none", width: "var(--space-2)", height: "var(--space-2)", borderRadius: "var(--radius-pill)", background: CATEGORICAL[stage.tone]?.mark ?? "var(--text-subtle)" } }),
       h("span", { style: { display: "grid", textAlign: "start" } },
         h("span", { className: "text-label-sm text-standard" }, stage.title),
         stage.detail ? h("span", { className: "text-caption text-subtle" }, stage.detail) : null));
     const node = (stage, index) => h("span", { style: { position: "relative", display: "grid", placeItems: "center", width: "3.75rem", height: "3.75rem" } },
-      index === 0 ? h("span", { "aria-hidden": true, style: { position: "absolute", inset: "-2rem", color: "var(--text-subtle)", "--sonar-ring-opacity": 0.2 } },
+      index === 0 ? h("span", { "aria-hidden": true, style: { position: "absolute", inset: "-0.75rem", color: "var(--text-subtle)", "--sonar-ring-opacity": 0.2 } },
         ...[0, 1, 2].map((ring) => h("span", { key: ring, className: copied("sonar", "attention-sonar-ring"), style: { inset: `${ring * 15}%` } }))) : null,
       h("span", { style: { position: "relative", display: "grid", placeItems: "center", width: "100%", height: "100%", borderRadius: "50%", background: "var(--surface-panel)",
           border: `1px solid ${index === 0 ? CATEGORICAL[stage.tone]?.mark ?? "var(--border-prominent)" : "var(--border-standard)"}`, boxShadow: "var(--shadow-xs)" } },
         h("span", { "aria-hidden": true, style: { display: "grid", width: "2.5rem", height: "2.5rem" } }, h(AgentPortrait, { name: stage.name, picture: stage.picture })),
         stage.glyph && ICON[stage.glyph] ? h("span", { "aria-hidden": true, style: { position: "absolute", right: "-0.25rem", bottom: "-0.25rem", display: "grid", placeItems: "center", width: "1.375rem", height: "1.375rem",
           borderRadius: "var(--radius-pill)", background: "var(--surface-panel)", border: "1px solid var(--border-standard)", boxShadow: "var(--shadow-xs)", color: "var(--text-secondary)" } }, icon(ICON[stage.glyph], 12)) : null));
-    const rows = { display: "grid", gridTemplateRows: "3.25rem 3.75rem 3.25rem", rowGap: "var(--space-2)", justifyItems: "center", minWidth: 0 };
+    const rows = { display: "grid", gridTemplateRows: "3.25rem 3.75rem 3.25rem", rowGap: "var(--space-4)", justifyItems: "center", minWidth: 0 };
     const gateMark = gate ? h("span", { style: rows },
       h("span"),
       h("span", { role: "img", "aria-label": gate.label, style: { alignSelf: "center", display: "inline-flex", alignItems: "center", gap: "var(--space-2)", padding: "var(--space-1) var(--space-3) var(--space-1) var(--space-1h)",
@@ -683,6 +754,14 @@ function buzzUi(React, { nativeSelect = false } = {}) {
         h("span", { "aria-hidden": true, style: { display: "grid", pointerEvents: "none" } }, h(Switch, { checked: true, onCheckedChange: () => {}, tabIndex: -1, "aria-hidden": true })),
         h("span", { className: "text-label-sm text-standard" }, gate.label)),
       h("span")) : null;
+    if (compact) return h("div", { role: "list", "aria-label": label,
+      style: { display: "grid", gap: "var(--space-3)", marginInline: "auto", width: "fit-content", textAlign: "start" } },
+      ...stages.map((stage, index) => h("div", { key: stage.title, role: "listitem",
+        style: { display: "flex", alignItems: "center", gap: "var(--space-3)" } },
+        h(Picture, { src: stage.picture, size: 32, name: stage.name }),
+        h("div", null, h("div", { className: "text-label text-standard" }, stage.title),
+          h("div", { className: "text-label-sm text-secondary" }, stage.detail)),
+        gate && index === stages.length - 1 ? h(Chip, { label: gate.label, glyph: "user" }) : null)));
     const columns = stages.map((stage, index) => (gate && index === stages.length - 1 ? "auto minmax(0, 1fr)" : "minmax(0, 1fr)")).join(" ");
     return h("div", { role: "group", "aria-label": label, style: { position: "relative", width: "100%", minWidth: "38rem" } },
       h("svg", { "aria-hidden": true, xmlns: "http://www.w3.org/2000/svg", style: { position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" } },
@@ -795,6 +874,32 @@ function buzzUi(React, { nativeSelect = false } = {}) {
     return h("div", { "data-buzz-ui": "", "aria-busy": true, style: { display: "grid", gap: "var(--space-4)" } }, h("span", { className: "sr-only", role: "status" }, "Loading"), ...rows);
   };
 
+  /** RadioGroup.tsx and Radio (variant "card" or "default"): one choice among
+   * a few. Each option is a card (`title`, one-line `description`); the
+   * chosen one takes Buzz's selected tint. The label activates the radio, as
+   * Buzz's does, so the whole card is the hit target. */
+  const ChoiceCards = ({ label, value, onChange, options = [], disabled = false, variant = "card", size = "md" }) => {
+    const base = React.useId();
+    const kind = variant === "default" ? "default" : "card";
+    const dim = size === "sm" ? "sm" : "md";
+    return h("div", { "data-buzz-ui": "", role: "radiogroup", "aria-label": label, className: "buzz-radio-group", "data-size": dim },
+      ...options.map((option, index) => {
+        const checked = option.id === value;
+        const off = disabled || !!option.disabled;
+        const controlId = `${base}-${index}`;
+        return h("label", { key: option.id, className: "buzz-choice", "data-variant": kind, "data-size": dim, htmlFor: controlId },
+          h("button", { type: "button", id: controlId, role: "radio", "aria-checked": checked, "aria-labelledby": `${controlId}-label`,
+              "aria-describedby": option.description ? `${controlId}-description` : undefined, disabled: off,
+              "data-buzz-ui": "", className: "buzz-radio", "data-variant": kind, "data-size": dim,
+              "data-checked": checked ? "" : undefined, "data-disabled": off ? "" : undefined,
+              onClick: () => { if (!off && !checked) onChange?.(option.id); } },
+            checked ? h("span", { className: "buzz-radio-indicator" }) : null),
+          h("span", null,
+            h("span", { id: `${controlId}-label`, className: "buzz-choice-label" }, option.title),
+            option.description ? h("span", { id: `${controlId}-description`, className: "buzz-choice-description" }, option.description) : null));
+      }));
+  };
+
   /** Checkbox.tsx (Base UI Checkbox.Root) without its label: the row names it. */
   const Checkbox = ({ checked, onCheckedChange, label, disabled, size = "md" }) =>
     h("button", { type: "button", role: "checkbox", "aria-checked": !!checked, "aria-label": label, disabled,
@@ -807,8 +912,9 @@ function buzzUi(React, { nativeSelect = false } = {}) {
    * NavigationCard, so a Checkbox can sit beside it without nesting controls:
    * `title` (the sender's place), `subtitle` (the preview's), `meta` (the
    * date's). `picked`/`onPick`: an explicit selection; `quiet`: muted;
-   * `chips`: optional quiet metadata chips rendered beneath the subtitle. */
-  const SelectRow = ({ title, subtitle, meta, avatar, thumbnail, chips, selected = false, picked, onPick, pickLabel, onOpen, quiet = false }) =>
+   * `chips`: optional quiet metadata chips rendered beneath the subtitle;
+   * `trailing`: one quick action beside the row, outside its button. */
+  const SelectRow = ({ title, subtitle, meta, avatar, thumbnail, chips, selected = false, picked, onPick, pickLabel, onOpen, quiet = false, trailing }) =>
     h("li", { style: { minWidth: 0, listStyle: "none" } },
       h("div", { "data-buzz-ui": "", "data-navigation-card": "", "data-tone": "default", className: "navigation-card",
           style: { borderRadius: "var(--radius-control)", border: selected ? "1px solid var(--border-prominent)" : "1px solid transparent",
@@ -817,7 +923,7 @@ function buzzUi(React, { nativeSelect = false } = {}) {
           h("button", { type: "button", "data-variant": "row", "data-multiline": "", "data-buzz-ui": "", className: "navigation-item",
               "data-selected": selected ? "" : undefined, "aria-current": selected ? "true" : undefined, onClick: onOpen },
             // MessageListRow's avatar slot (`.rowAvatar`): who made it.
-            avatar ? h("span", { style: { display: "grid", flex: "none", width: "var(--space-8)", height: "var(--space-8)", placeItems: "center", alignSelf: "flex-start", marginBlockStart: "var(--space-row-gap)" } }, avatar) : null,
+            avatar ? h("span", { style: { display: "grid", flex: "none", width: "var(--space-8)", height: "var(--space-8)", placeItems: "center", alignSelf: subtitle || chips?.length || thumbnail ? "flex-start" : "center", marginBlockStart: subtitle || chips?.length || thumbnail ? "var(--space-row-gap)" : undefined } }, avatar) : null,
             h("span", { className: "navigation-item-label" },
               h("span", { style: { display: "flex", flexDirection: "column", gap: "var(--space-1)", minWidth: 0, whiteSpace: "normal", paddingBlock: "var(--space-row-gap)" } },
                 h("span", { style: { display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "var(--space-1) var(--space-control-inset)" } },
@@ -825,10 +931,11 @@ function buzzUi(React, { nativeSelect = false } = {}) {
                   meta ? h("span", { className: "text-caption text-subtle tabular-nums", style: { flex: "0 0 auto" } }, meta) : null),
                 subtitle ? h("span", { className: "text-body-sm text-subtle", style: { maxInlineSize: "64ch", overflow: "hidden", overflowWrap: "anywhere", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" } }, subtitle) : null,
                 chips?.length ? h("span", { className: "flex flex-wrap items-center gap-1", style: { marginBlockStart: "var(--space-half)" } },
-                  ...chips.map((chip, index) => h(Chip, { key: chip.label ?? index, label: chip.label, glyph: chip.glyph, tone: chip.tone }))) : null,
+                  ...chips.map((chip, index) => h(Chip, { key: chip.label ?? index, label: chip.label, glyph: chip.glyph, picture: chip.picture, pictures: chip.pictures, title: chip.title, tone: chip.tone }))) : null,
                 thumbnail ? h("img", { src: thumbnail, alt: "", style: { display: "block", width: "100%", maxHeight: "5rem", objectFit: "cover", objectPosition: "top", borderRadius: "var(--radius-control)", border: "1px solid var(--border-standard)", marginBlockStart: "var(--space-1)" } }) : null))),
           onPick ? h("span", { style: { order: -1, flex: "none", display: "grid", placeItems: "center", paddingBlock: "calc(var(--space-row-gap) + var(--space-half))", paddingInlineStart: "var(--space-control-inset)" } },
-            h(Checkbox, { checked: !!picked, onCheckedChange: onPick, label: pickLabel ?? (typeof title === "string" ? `Select ${title}` : "Select") })) : null)));
+            h(Checkbox, { checked: !!picked, onCheckedChange: onPick, label: pickLabel ?? (typeof title === "string" ? `Select ${title}` : "Select") })) : null,
+          trailing ? h("span", { style: { flex: "none", display: "grid", placeItems: "center", paddingInlineEnd: "var(--space-control-inset)" } }, trailing) : null)));
 
   /** A titled list of rows (Activity's list): `label`, a quiet `count` pill,
    * optional `spaced`, and optional `tone` ("attention" tints the dot and count softly amber). */
@@ -844,23 +951,32 @@ function buzzUi(React, { nativeSelect = false } = {}) {
           border: tone === "attention" ? undefined : "1px solid var(--border-standard)" } }, String(count)) : null) : null,
       h("ul", { role: "list", style: { margin: 0, padding: 0, display: "grid", gap: spaced ? "0.625rem" : "var(--space-1)" } }, ...each(children)));
 
-  /** Activity's workspace: the list pane beside the preview (Inbox.module.css
-   * `.workspace`, `.listPane`, `.scroll`). Too narrow for both, the preview
-   * takes the space while it shows something. `listFooter` sits pinned at the
-   * bottom of the queue rail (e.g. keyboard shortcuts). */
-  const Split = ({ label, list, listHeader, listFooter, detail, showing = false }) => {
-    const box = React.useRef(null);
+  /** Whether the element is narrower than `width`, measured itself: a panel can be narrow in a wide window. */
+  const useNarrow = (box, width) => {
     const [narrow, setNarrow] = React.useState(false);
     React.useLayoutEffect(() => {
       const node = box.current;
       if (!node || typeof ResizeObserver !== "function") return undefined;
-      const watch = new ResizeObserver(() => setNarrow(node.clientWidth < 720));
+      const measure = () => setNarrow(node.clientWidth < width);
+      measure();
+      const watch = new ResizeObserver(measure);
       watch.observe(node);
       return () => watch.disconnect();
     }, []);
+    return narrow;
+  };
+
+  /** Activity's workspace: the list pane beside the preview (Inbox.module.css
+   * `.workspace`, `.listPane`, `.scroll`). Too narrow for both, the preview
+   * takes the space while it shows something. `listFooter` sits pinned at the
+   * bottom of the queue rail (e.g. keyboard shortcuts). */
+  const Split = ({ label, list, listHeader, listFooter, detail, showing = false, collapsed = false }) => {
+    const box = React.useRef(null);
+    const narrow = useNarrow(box, 720);
     const pane = { display: "flex", flexDirection: "column", minWidth: 0, minHeight: 0 };
     return h("div", { ref: box, "data-buzz-ui": "", style: { display: "flex", flex: 1, minWidth: 0, minHeight: 0 } },
-      narrow && showing ? null : h("div", { role: "region", "aria-label": label, style: { ...pane, flex: narrow ? 1 : "0 0 min(26rem, 40%)", background: "var(--surface-inset)", borderRight: narrow ? undefined : "1px solid var(--border-standard)" } },
+      // `collapsed`: the detail takes the whole width (Reviews' focus on one item).
+      (narrow || collapsed) && showing ? null : h("div", { role: "region", "aria-label": label, style: { ...pane, flex: narrow ? 1 : "0 0 min(26rem, 40%)", background: "var(--surface-inset)", borderRight: narrow ? undefined : "1px solid var(--border-standard)" } },
         // `listHeader` (the list's filters) stays put while the list scrolls under it.
         listHeader ? h("div", { style: { flex: "0 0 auto", padding: "var(--space-3) var(--space-3) var(--space-2)", borderBottom: "1px solid var(--border-standard)", background: "var(--surface-panel)" } }, listHeader) : null,
         h("div", { style: { flex: 1, minHeight: 0, overflow: "auto", padding: "var(--space-3) var(--space-2) var(--space-panel-inset)" } }, list),
@@ -907,10 +1023,59 @@ function buzzUi(React, { nativeSelect = false } = {}) {
   const Layers = ({ children }) =>
     h("div", { style: { position: "relative", flex: 1, display: "grid", minHeight: 0 } },
       ...each(children).filter(Boolean).map((child, index) => h("div", { key: index, style: { gridArea: "1 / 1", display: "flex", minHeight: 0, overflow: "hidden" } }, child)));
-  /** A picture of the work filling the canvas (an image, or the platform's capture of a page). */
-  const CanvasImage = ({ src, alt }) => src
-    ? h("img", { src, alt, style: { display: "block", maxWidth: "100%", maxHeight: "100%", objectFit: "contain", margin: "auto" } })
-    : h("div", { role: "img", "aria-label": `${alt} loading`, "aria-busy": true, style: { flex: 1, background: "var(--surface-inset)" } });
+  /** The work's own page, live, in Buzz's web view (`View`, from the Browser service).
+   * Buzz draws back, forward, reload and the address above every page. On one
+   * report those arrows look like "next report" and do nothing, so the bar is
+   * hidden while the page shown is the one given. It comes back when a link leads
+   * to another page (Back is needed then) or when the page fails (Reload retries). */
+  const LivePage = ({ View, url, label }) => {
+    const id = `b4-live-${React.useId()}`;
+    let home = url;
+    try { home = new URL(url).href; } catch {}
+    home = home.split("#")[0];
+    const text = (value) => `"${value.replace(/["\\\n]/g, (c) => `\\${c.charCodeAt(0).toString(16)} `)}"`;
+    const view = `[id=${text(id)}] > section`;
+    const bar = `> [role="toolbar"][aria-label="Browser controls"]`;
+    const rule = [`[value=${text(home)}]`, `[value^=${text(`${home}#`)}]`]
+      .map((at) => `${view}:not(:has(> [role="alert"])) ${bar}:has(input${at})`).join(", ");
+    return h("div", { id, style: { flex: 1, minWidth: 0, minHeight: 0, display: "flex" } },
+      h("style", null, `${rule} { display: none; }`),
+      h(View, { key: url, url, storage: "black4-review-work", label }));
+  };
+  /** A picture of the work in the canvas (an image, or the platform's capture
+   * of a page). A tall one (a whole page) is shown at the canvas's width from
+   * its top and scrolls, never shrunk to a strip; others fit whole. `onOpen`
+   * makes it a button (open it bigger). */
+  const CanvasImage = ({ src, alt, onOpen, openLabel = "Open full view" }) => {
+    // Measured per picture: a new src is unmeasured until it loads (or is already loaded).
+    const [measured, setMeasured] = React.useState(null);
+    const tall = !!src && measured?.src === src && measured.tall;
+    const measure = (node) => {
+      if (!node?.naturalWidth) return;
+      const next = node.naturalHeight > node.naturalWidth * 1.4;
+      setMeasured((last) => (last?.src === src && last.tall === next ? last : { src, tall: next }));
+    };
+    if (!src) return h("div", { role: "img", "aria-label": `${alt} loading`, "aria-busy": true, style: { flex: 1, background: "var(--surface-inset)" } });
+    const picture = h("img", { src, alt, ref: (node) => { if (node?.complete) measure(node); },
+      onLoad: (event) => measure(event.currentTarget),
+      style: tall
+        ? { display: "block", width: "100%", maxWidth: "80rem", height: "auto", margin: "0 auto", alignSelf: "flex-start" }
+        : { display: "block", maxWidth: "100%", maxHeight: "100%", objectFit: "contain", margin: "auto" } });
+    if (!onOpen) return picture;
+    return h("button", { type: "button", "aria-label": `${openLabel}: ${alt}`, title: openLabel, onClick: onOpen,
+      style: { all: "unset", cursor: "zoom-in", display: "flex", flex: 1, minWidth: 0, alignSelf: tall ? "flex-start" : "stretch" } }, picture);
+  };
+  /** Now / After, as two clear choices above the work (not a small toggle):
+   * each says what it shows. `items`: [{ value, label, detail }]. */
+  const ViewSwitch = ({ label, value, onChange, items }) =>
+    h("div", { "data-buzz-ui": "", role: "radiogroup", "aria-label": label, style: { display: "flex", gap: "var(--space-2)", flexWrap: "wrap", minWidth: 0 } },
+      ...items.map((item) => {
+        const on = item.value === value;
+        return h("button", { key: item.value, type: "button", role: "radio", "aria-checked": on, "data-buzz-ui": "", className: "buzz-button",
+            "data-variant": on ? "prominent" : "outline", "data-size": "sm", "data-button-shape": "capsule",
+            onClick: () => { if (!on) onChange(item.value); } },
+          h("span", { className: "buzz-button-label" }, item.detail ? `${item.label} · ${item.detail}` : item.label));
+      }));
   /** A quiet line of short values (the stake, the facts), wrapped in full:
    * the mark stays beside its first line. */
   const QuietLine = ({ glyph, children }) =>
@@ -923,7 +1088,7 @@ function buzzUi(React, { nativeSelect = false } = {}) {
    * the panel. The browser itself scrolls within the space between them. */
   const Article = ({ label, heading, details, fit = false, children }) =>
     h("article", { "aria-label": label, style: fit
-        ? { display: "grid", gridTemplateRows: "fit-content(25%) minmax(0, 1fr) fit-content(25%)", gap: "var(--space-3)", flex: 1, minHeight: 0 }
+        ? { display: "grid", gridTemplateRows: "fit-content(40%) minmax(0, 1fr) fit-content(40%)", gap: "var(--space-3)", flex: 1, minHeight: 0 }
         : { display: "flex", flexDirection: "column", gap: "var(--space-3)", flex: "1 0 auto", minHeight: "100%" } },
       fit ? h("div", { style: { overflow: "auto" } }, heading) : heading, ...each(children),
       fit ? h("div", { style: { overflow: "auto" } }, details) : details);
@@ -945,23 +1110,30 @@ function buzzUi(React, { nativeSelect = false } = {}) {
       footer ?? null);
   /** A message's card (Diffs' DiffMessage card): a quiet frame around rows. */
   const MessageCard = ({ label, children }) =>
-    h("div", { "data-buzz-ui": "", role: "group", "aria-label": label, style: { ...card, display: "grid" } }, ...each(children));
+    h("div", { "data-buzz-ui": "", role: "group", "aria-label": label, style: { ...card, width: "100%", display: "grid" } }, ...each(children));
   /** One row in a message's card: the question, its live state, Open or custom actions. */
   /** A table cell's identity: the avatar held beside its lines (as MessageRow lays out its avatar), never wrapped above them. */
   const AvatarCell = ({ avatar, children }) =>
     h("div", { style: { display: "flex", alignItems: "flex-start", gap: "var(--space-2)", minWidth: 0 } },
       avatar ? h("span", { style: { flex: "none", display: "grid" } }, avatar) : null,
       h("span", { style: { display: "grid", gap: "var(--space-1)", minWidth: 0, flex: 1 } }, ...each(children)));
-  const MessageRow = ({ title, subtitle, avatar, thumbnail, loading = false, onOpen, openLabel = "Open", actions }) =>
-    h("div", { style: { display: "flex", alignItems: "center", gap: "var(--space-3)", padding: "var(--space-2) var(--space-3)", minWidth: 0 } },
-      thumbnail ? h("img", { src: thumbnail, alt: "", style: { width: "4.5rem", height: "3.25rem", objectFit: "cover", objectPosition: "top", flex: "none", borderRadius: "var(--radius-control)", border: "1px solid var(--border-standard)" } })
-        : avatar ? h("span", { style: { flex: "none", display: "grid" } }, avatar) : null,
-      h("span", { style: { display: "grid", gap: "var(--space-1)", minWidth: 0, flex: 1 } },
-        h("span", { className: "text-label-sm text-standard", style: { overflowWrap: "anywhere" } }, title),
-        loading ? h("span", { style: { display: "block", width: "40%", height: "var(--space-3)", borderRadius: "var(--space-1)", background: "var(--surface-inset)" } })
-          : subtitle ? h("span", { className: "text-caption text-subtle" }, subtitle) : null),
-      actions ? h("span", { className: "flex flex-wrap items-center gap-2", style: { flex: "none" } }, ...each(actions))
+  const MessageRow = ({ title, subtitle, avatar, thumbnail, loading = false, onOpen, openLabel = "Open", onActivate, activateLabel, expands = true, actions }) => {
+    const media = thumbnail ? h("img", { src: thumbnail, alt: "", style: { width: "4.5rem", height: "3.25rem", objectFit: "cover", objectPosition: "top", flex: "none", borderRadius: "var(--radius-control)", border: "1px solid var(--border-standard)" } })
+      : avatar ? h("span", { style: { flex: "none", display: "grid" } }, avatar) : null;
+    const copy = h("span", { style: { display: "grid", gap: "var(--space-1)", minWidth: 0, flex: 1 } },
+      h("span", { className: "text-label-sm text-standard", style: { overflowWrap: "anywhere" } }, title),
+      loading ? h("span", { style: { display: "block", width: "40%", height: "var(--space-3)", borderRadius: "var(--space-1)", background: "var(--surface-inset)" } })
+        : subtitle ? h("span", { className: "text-caption text-subtle" }, subtitle) : null);
+    const body = onActivate
+      ? h("button", { type: "button", ...(expands ? { "aria-expanded": false } : {}), "aria-label": activateLabel, onClick: onActivate,
+          style: { display: "flex", alignItems: "center", gap: "var(--space-3)", minWidth: 0, flex: "1 1 12rem", padding: 0, border: 0, background: "transparent", color: "inherit", textAlign: "left", cursor: "pointer" } },
+          media, copy)
+      : h("span", { style: { display: "flex", alignItems: "center", gap: "var(--space-3)", minWidth: 0, flex: "1 1 12rem" } }, media, copy);
+    return h("div", { style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "var(--space-2) var(--space-3)", padding: "var(--space-2) var(--space-3)", minWidth: 0 } },
+      body,
+      actions ? h("span", { className: "flex flex-wrap items-center gap-2", style: { flex: "0 1 auto", minWidth: 0 } }, ...each(actions))
         : onOpen ? h(Button, { size: "sm", variant: "outline", onClick: onOpen }, openLabel) : null);
+  };
 
   // Text, in the roles Buzz's pages write.
   const Title = (text, props = {}) => h("h2", { ...props, className: "text-heading" }, text);
@@ -981,7 +1153,7 @@ function buzzUi(React, { nativeSelect = false } = {}) {
   // ---- Agents: Buzz's Agents page (src/bundled/agents), drawn with Buzz's own
   // rules copied under the kit's names (see kit/copy.mjs) ----
   // ---- copied from Buzz by kit/copy.mjs; the canary checks it; never edit it here ----
-  const COPIED_FROM = "v1.0.12-preview.5-2-g54aa56bbb";
+  const COPIED_FROM = "40f64b35";
   const COPIED = [
    {
     "file": "src/bundled/agents/AgentCard.module.css",
@@ -1003,7 +1175,7 @@ function buzzUi(React, { nativeSelect = false } = {}) {
      ".portrait > :is(img, video) {\n  width: 100%;\n  height: 100%;\n  object-fit: contain;\n}",
      ".name {\n  \n  margin-block: calc(-1 * var(--space-2)) var(--space-2);\n  max-width: 100%;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}",
      ".identity .name {\n  margin-block: 0;\n}",
-     ".agentCard .portrait:has(> [class~=\"buzz-avatar-status\"]) {\n  width: clamp(3rem, 12cqw, 6rem);\n  height: clamp(3rem, 12cqw, 6rem);\n}",
+     ".agentCard\n.portrait:has(\n  >  [class~=\"buzz-avatar-status\"]\n) {\n  width: clamp(3rem, 12cqw, 6rem);\n  height: clamp(3rem, 12cqw, 6rem);\n}",
      ".agentCard .portrait > [class~=\"buzz-avatar-status\"] {\n  width: 100%;\n  height: 100%;\n}",
      ".detail {\n  display: flex;\n  align-items: center;\n  gap: var(--space-1);\n  max-width: 100%;\n  color: var(--text-secondary);\n  font-size: var(--text-body-sm-size, 0.8125rem);\n}",
      ".agentCard .detail {\n  min-height: var(--space-6);\n}",
@@ -1022,7 +1194,7 @@ function buzzUi(React, { nativeSelect = false } = {}) {
      ".browse {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr);\n  height: 100%;\n  min-height: 0;\n}",
      ".browse[data-side] {\n  grid-template-columns: minmax(0, 1fr) minmax(\n      20rem,\n      var(--secondary-panel-width, 28rem)\n    );\n}",
      ".main {\n  container-type: inline-size;\n  min-width: 0;\n  min-height: 0;\n}",
-     ".inventory {\n  height: 100%;\n  min-height: 0;\n  overflow: auto;\n}",
+     ".inventory {\n  height: 100%;\n  min-height: 0;\n  overflow: auto;\n  \n  scrollbar-gutter: stable;\n}",
      ".build {\n  position: relative;\n  display: flex;\n  flex-direction: column;\n  height: 100%;\n  min-height: 0;\n  min-width: 0;\n}",
      ".detailsScroll {\n  --profile-content-inset: var(--space-5);\n  --agent-footer-height: 0px;\n  flex: 1;\n  min-height: 0;\n  overflow: auto;\n  display: flex;\n  flex-direction: column;\n  gap: var(--space-4);\n  padding: var(--space-5) var(--profile-content-inset);\n  padding-block-end: calc(var(--space-5) + var(--agent-footer-height));\n  scroll-padding-block-end: calc(var(--space-5) + var(--agent-footer-height));\n}",
      "@media (max-width: 30rem) {\n.detailsScroll {\n    --profile-content-inset: var(--space-2);\n  }\n}",
@@ -1182,27 +1354,36 @@ function buzzUi(React, { nativeSelect = false } = {}) {
           ? h("img", { src: picture, alt: "", loading: "lazy", decoding: "async", referrerPolicy: "no-referrer", "data-loaded": "true", onError: () => setFailed(true) })
           : h("span", { "data-avatar-fallback": "", "aria-hidden": true }, letter)));
   };
-  /** AgentPortrait: a pack avatar plays its animation (PackedAgentAvatar),
-   * any other picture shows still. `cover` fills a backdrop. */
-  const AgentPortrait = ({ name, picture, cover = false }) => {
+  /** AgentPortrait: shows the crisp static poster at rest so lists and grids
+   * never spin up dozens of idle hardware video decoders; animates on hover or
+   * when `animate` is explicitly requested (never when `cover` or reduced motion). */
+  const AgentPortrait = ({ name, picture, cover = false, animate = false }) => {
     const pack = packOf(picture);
+    const [hovered, setHovered] = React.useState(false);
     if (!pack) return h(AvatarImage, { name, picture });
     const fit = { width: "100%", height: "100%", objectFit: cover ? "cover" : "contain" };
-    if (!pack.webm || stillMotion()) return h("img", { src: pack.url, alt: cover ? "" : pack.label, style: fit });
+    const canAnimate = Boolean(pack.webm) && !cover && !stillMotion();
+    const playing = canAnimate && (animate || hovered);
+    if (!playing) {
+      return h("img", {
+        src: pack.url, alt: cover ? "" : pack.label, loading: "lazy", decoding: "async", style: fit,
+        ...(canAnimate ? { onPointerEnter: () => setHovered(true), onFocus: () => setHovered(true) } : {}),
+      });
+    }
     const sources = [h("source", { key: "webm", type: "video/webm", src: pack.webm })];
     if (pack.hevc) sources[appleWebKit() ? "unshift" : "push"](h("source", { key: "hevc", type: 'video/mp4; codecs="hvc1"', src: pack.hevc }));
-    return h("video", { className: "agent-packed-video", loop: true, playsInline: true, autoPlay: true, preload: "auto", poster: pack.url,
-      "aria-label": cover ? undefined : pack.label, style: fit,
+    return h("video", { className: "agent-packed-video", loop: true, playsInline: true, autoPlay: true, preload: "metadata", poster: pack.url,
+      "aria-label": pack.label, style: fit,
+      ...(!animate ? { onPointerLeave: () => setHovered(false), onBlur: () => setHovered(false) } : {}),
       ref: (video) => { if (video) { video.muted = true; video.play?.()?.catch?.(() => {}); } } }, ...sources);
   };
-  /** ProfileBackdrop: the picture, blurred, behind a card or the profile. */
+  /** ProfileBackdrop: the picture, blurred, behind a card or the profile.
+   * Always uses the static poster image rather than decoding a blurred video stream. */
   const Backdrop = ({ name, picture }) => {
     if (!picture) return null;
     const pack = packOf(picture);
     return h("div", { className: copied("hero", "avatarBackdrop"), "aria-hidden": true },
-      pack && pack.webm && !stillMotion()
-        ? h("div", { className: copied("hero", "avatarBackdropImage") }, h(AgentPortrait, { name, picture, cover: true }))
-        : h("div", { className: copied("hero", "avatarBackdropImage"), style: { backgroundImage: `url("${pack ? pack.url : picture}")` } }));
+      h("div", { className: copied("hero", "avatarBackdropImage"), style: { backgroundImage: `url("${pack ? pack.url : picture}")` } }));
   };
 
   /** A navigation tab in a panel header (Tabs variant "navigation"): the
@@ -1223,21 +1404,33 @@ function buzzUi(React, { nativeSelect = false } = {}) {
   /** The Agents page (AgentsPage.tsx): the page's header tab, a centred
    * column with `tabs` (and `action` beside them) over the content, and
    * `side` (an AgentPanel) beside it when something is open. */
-  const AgentBrowse = ({ label, art, tabs, action, side, children }) =>
-    h("div", { className: "h-full min-h-0" },
+  const BrowseHeader = ({ label, art }) => {
+    const frame = FRAME && React.useContext ? React.useContext(FRAME) : null;
+    const lead = h(HeaderTab, { label, art, main: true });
+    return frame ? h(PanelHeader, { lead })
+      : h("header", { "data-buzz-ui": "", className: "panel-header", "data-variant": "default" },
+          h("div", { className: "panel-header-title" }, lead));
+  };
+  // Buzz's own rule gives `side` the whole page in a narrow window; here the page can also be a narrow
+  // panel in a wide one, so its own width decides. Closing `side` brings the list back as it was.
+  const AgentBrowse = ({ label, art, tabs, action, side, children }) => {
+    const box = React.useRef(null);
+    const alone = useNarrow(box, 720) && !!side;
+    return h("div", { ref: box, className: "h-full min-h-0" },
       h(CopiedStyles),
-      h("div", { className: copied("page", "browse"), "data-side": side ? "" : undefined },
-        h("div", { className: copied("page", "main") },
+      h("div", { className: copied("page", "browse"), "data-side": side ? "" : undefined, style: alone ? { gridTemplateColumns: "minmax(0, 1fr)" } : undefined },
+        // Hidden, not gone: the list keeps its place for when the agent closes.
+        h("div", { className: copied("page", "main"), style: alone ? { display: "none" } : undefined },
           h("section", { className: "panel", "data-buzz-surface": "", "data-shape": "panel", "aria-label": label },
             h("div", { className: "flex h-full min-h-0 flex-col" },
-              h("header", { "data-buzz-ui": "", className: "panel-header", "data-variant": "default" },
-                h("div", { className: "panel-header-title" }, h(HeaderTab, { label, art, main: true }))),
+              h(BrowseHeader, { label, art }),
               h("div", { className: "min-h-0 flex-1" },
                 h("div", { className: copied("page", "inventory") },
                   h("div", { className: copied("page", "content") },
                     tabs || action ? h("div", { className: "flex flex-wrap items-center justify-between gap-3" }, tabs ?? null, action ?? null) : null,
                     ...each(children))))))),
         side ?? null));
+  };
 
   /** Agents grid gap and the design system's auto-fit component tracks. */
   const Columns = ({ label, min = "14rem", children }) =>
@@ -1249,14 +1442,7 @@ function buzzUi(React, { nativeSelect = false } = {}) {
    * right-hand Buzz card inspector (collapsing cleanly on narrow windows). */
   const BoardWorkspace = ({ label, board, detail, showing = false }) => {
     const box = React.useRef(null);
-    const [narrow, setNarrow] = React.useState(false);
-    React.useLayoutEffect(() => {
-      const node = box.current;
-      if (!node || typeof ResizeObserver !== "function") return undefined;
-      const watch = new ResizeObserver(() => setNarrow(node.clientWidth < 840));
-      watch.observe(node);
-      return () => watch.disconnect();
-    }, []);
+    const narrow = useNarrow(box, 840);
     const pane = { display: "flex", flexDirection: "column", minWidth: 0, minHeight: 0 };
     const renderedDetail = typeof detail === "function" ? detail(narrow) : detail;
     return h("div", { ref: box, "data-buzz-ui": "", style: { display: "flex", flex: 1, minWidth: 0, minHeight: 0 } },
@@ -1374,7 +1560,10 @@ function buzzUi(React, { nativeSelect = false } = {}) {
   /** A picture (a logo) at a glyph's size, for a tab icon or a card's mark. */
   const Picture = ({ src, size = 16 }) => h("img", { src, alt: "", width: size, height: size, style: { display: "block" } });
   /** One of the kit's ICONs at Buzz's glyph size. */
-  const Glyph = ({ name, size = 16 }) => icon(ICON[name] ?? ICON.check, size);
+  const Glyph = ({ name, size = 16, navigation = false }) => {
+    const glyph = icon(ICON[name] ?? ICON.check, size);
+    return navigation ? navigationSlot(glyph) : glyph;
+  };
   /** The same glyph as a data URL for Buzz's dock and page search. */
   const glyphImage = (name) => {
     const paths = [].concat(ICON[name] ?? ICON.check).map((d) => `<path d="${d}"/>`).join("");
@@ -1409,7 +1598,7 @@ function buzzUi(React, { nativeSelect = false } = {}) {
           h(Backdrop, { name, picture }),
           h("div", { className: copied("page", "identityPortrait") }, h(AgentPortrait, { name, picture })),
           h("div", { className: copied("page", "identityName") },
-            h("h2", { className: "m-0 text-body-lg text-center break-words", style: editing ? { visibility: "hidden" } : undefined }, name),
+            h("h2", { className: "m-0 text-body-lg text-center break-words", style: editing ? { visibility: "hidden", textAlign: "center" } : { textAlign: "center" } }, name),
             editing ? h("div", { className: copied("page", "nameEditor") }, editing) : null),
           under ?? null,
           actions ? h("div", { className: copied("hero", "actions") }, ...each(actions)) : null),
@@ -1454,6 +1643,8 @@ function buzzUi(React, { nativeSelect = false } = {}) {
           onClick: () => setOpen((value) => !value) },
         h("span", { className: "buzz-button-label" }, icon(ICON.dots, 16))),
       h("div", { ref: popup, popover: "manual", role: "menu", "aria-label": label, "data-buzz-ui": "", className: "buzz-menu-popup text-body-sm",
+          // The menu sits inside its card: a pick must not also click the card under it.
+          onClick: (event) => event.stopPropagation(), onDoubleClick: (event) => event.stopPropagation(),
           onKeyDown: (event) => {
             const rows = [...event.currentTarget.querySelectorAll('[role="menuitem"]')];
             const at = rows.indexOf(document.activeElement);
@@ -1530,6 +1721,102 @@ function buzzUi(React, { nativeSelect = false } = {}) {
     }, h(StatusDot, { tone, size: 7 }), children);
   };
 
+  /** A meter of what is left (`label · N% left`), or of a share when `text` names it (`muted` draws it neutral). */
+  const QuotaMeter = ({ label, percent, detail, muted = false, text = null }) => h("div", {
+    style: { display: "flex", flexDirection: "column", gap: "var(--space-1)", minWidth: 0 },
+  }, Strong(text ?? `${label} · ${Number(percent.toFixed(1))}% left`),
+  h("div", {
+    role: "meter", "aria-label": label, "aria-valuenow": percent, "aria-valuemin": 0, "aria-valuemax": 100,
+    style: { height: 4, overflow: "hidden", borderRadius: "var(--radius-pill)", background: "var(--border-standard)" },
+  }, h("div", { style: { width: `${percent}%`, height: "100%", background: muted ? "var(--text-secondary)"
+    : percent <= 10 ? "var(--text-danger)" : percent <= 30 ? "var(--text-categorical-amber)" : "var(--text-navigation-unread)" } })),
+  Caption(detail));
+
+  /** One subscription's meter on one line: a bar, then what is left (`text`); `detail` underneath. `color` is the bar's
+   * color (a provider's brand); it turns red at 15% or less unless `muted`. */
+  const LeftMeter = ({ percent, text, detail, muted = false, label, color = null, width = null }) => {
+    const tone = muted ? "var(--text-secondary)" : percent <= 15 ? "var(--text-danger)" : color ?? "var(--text-navigation-unread)";
+    return h("div", { style: { display: "flex", flexDirection: "column", gap: "var(--space-1)", maxWidth: "24rem", minWidth: 0, width: width ?? undefined } },
+      h("div", { style: { display: "flex", alignItems: "center", gap: "var(--space-3)" } },
+        h("div", { role: "meter", "aria-label": label, "aria-valuenow": percent, "aria-valuemin": 0, "aria-valuemax": 100,
+          style: { flex: 1, height: 6, overflow: "hidden", borderRadius: "var(--radius-pill)", background: "var(--border-standard)" } },
+        h("div", { style: { width: `${Math.max(0, Math.min(100, percent))}%`, height: "100%", borderRadius: "var(--radius-pill)", background: tone } })),
+        h("span", { className: "text-label-sm tabular-nums", style: { flex: "none", minWidth: "4.5rem", textAlign: "right",
+          color: percent <= 15 && !muted ? "var(--text-danger)" : undefined } }, text)),
+      detail ? Caption(detail) : null);
+  };
+
+  /** A brand mark (an image URL) on a small white tile, so dark marks read in dark mode too. */
+  const LogoTile = ({ src, size = 20, title, accent = false }) => h("span", { "aria-hidden": true, title, style: { display: "inline-flex", alignItems: "center",
+    justifyContent: "center", flex: "none", width: size, height: size, borderRadius: Math.round(size * 0.28), background: "#fff",
+    boxShadow: accent ? "inset 0 0 0 1.5px #2D7A58" : "inset 0 0 0 1px var(--border-standard)" } },
+  h("img", { src, alt: "", width: Math.round(size * 0.72), height: Math.round(size * 0.72), style: { display: "block", objectFit: "contain" } }));
+
+  /** A small square for a place without its own icon: its first letter in a categorical color (blue, green, purple, amber),
+   * or its image when `src` is given. */
+  const TILE_TEXT = { blue: "var(--text-categorical-blue)", green: "var(--text-categorical-green)", purple: "var(--text-categorical-purple)", amber: "var(--text-categorical-amber)" };
+  const TILE_SURFACE = { blue: "var(--surface-categorical-blue)", green: "var(--surface-categorical-green)", purple: "var(--surface-categorical-purple)", amber: "var(--surface-categorical-amber)" };
+  const InitialTile = ({ label = "", color = "blue", src = null, size = 16 }) => src
+    ? h("img", { src, alt: "", width: size, height: size, style: { borderRadius: 4, objectFit: "cover", flex: "none" } })
+    : h("span", { "aria-hidden": true, style: { display: "inline-flex", alignItems: "center", justifyContent: "center", width: size, height: size,
+      flex: "none", borderRadius: 4, fontSize: Math.round(size * 0.56), fontWeight: 600,
+      color: TILE_TEXT[color] ?? TILE_TEXT.blue, background: TILE_SURFACE[color] ?? TILE_SURFACE.blue } },
+    ((String(label).match(/[A-Za-z0-9]/g) ?? ["?"])[0]).toUpperCase());
+
+  /** A mark beside a label, as a section heading shows a provider: [logo] Claude. */
+  const IconLabel = ({ icon: mark, children }) => h("span", { style: { display: "inline-flex", alignItems: "center", gap: "var(--space-2)" } }, mark, children);
+
+  /** A titled list on an overview page: a small heading with a count or note at its end, then hairline-separated rows. */
+  const ListSection = ({ title, meta = null, action = null, children }) => h("section", { "aria-label": title,
+    style: { display: "flex", flexDirection: "column", gap: "var(--space-2)" } },
+    h("div", { className: "flex items-center justify-between gap-2", style: { paddingInline: "var(--space-1)" } },
+      h("h3", { className: "text-label-sm text-subtle", style: { margin: 0 } }, title),
+      h("span", { className: "flex items-center gap-2" }, meta != null ? h("span", { className: "text-caption text-subtle tabular-nums" }, meta) : null, action)),
+    h("div", { role: "list", style: { display: "flex", flexDirection: "column", border: "1px solid var(--border-standard)",
+      borderRadius: "var(--radius-card)", overflow: "hidden", background: "var(--surface-panel)" } }, children));
+
+  /** One row of a ListSection: [leading] title, a muted subtitle beside it, figures at the end, then actions. The whole row
+   * is the button when `onClick` is given; actions stay their own buttons. */
+  const ListRow = ({ leading = null, title, subtitle = null, figures = [], trailing = null, onClick, tone = null }) => h("div", {
+    role: "listitem", "data-buzz-ui": "",
+    style: { display: "flex", alignItems: "center", gap: "var(--space-3)", minHeight: "2.75rem", padding: "var(--space-1) var(--space-3)",
+      borderTop: "1px solid var(--border-standard)", marginTop: -1 },
+  },
+    h("button", { type: "button", onClick, disabled: !onClick,
+      style: { flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: "var(--space-3)", background: "transparent", border: 0,
+        padding: "var(--space-1) 0", textAlign: "left", cursor: onClick ? "pointer" : "default", color: "inherit" } },
+      tone ? h(StatusDot, { tone, size: 7 }) : null,
+      leading,
+      h("span", { style: { display: "flex", alignItems: "baseline", gap: "var(--space-2)", minWidth: 0, flex: "1 1 auto" } },
+        h("span", { className: "text-label-sm text-standard", style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: "none", maxWidth: "60%" } }, title),
+        subtitle ? h("span", { className: "text-caption text-subtle", style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 } }, subtitle) : null),
+      ...figures.filter((f) => f != null && f !== false).map((figure, index) => typeof figure === "string" || typeof figure === "number"
+        ? h("span", { key: index, className: "text-caption text-subtle tabular-nums whitespace-nowrap", style: { flex: "none" } }, figure)
+        : h("span", { key: index, style: { flex: "none", display: "inline-flex", alignItems: "center" } }, figure))),
+    trailing ? h("span", { className: "flex items-center gap-1 shrink-0" }, ...each(trailing)) : null);
+
+  /** Short text in a tone: "1 down" in red, "3 working" beside a working dot. */
+  const ToneText = ({ tone = "unknown", dot = false, children }) => h("span", { className: "text-caption tabular-nums whitespace-nowrap",
+    style: { display: "inline-flex", alignItems: "center", gap: "var(--space-1)", color: tone === "down" ? "var(--text-danger)" : "var(--text-secondary)" } },
+  dot ? h(StatusDot, { tone, size: 6 }) : null, children);
+
+  /** A status as Buzz lists draw it: a dot and plain words, no pill. `title` explains it on hover. */
+  const DotLabel = ({ tone = "unknown", title, children }) => h("span", { title, className: "text-label-sm text-standard",
+    style: { display: "inline-flex", alignItems: "center", gap: "var(--space-1)", minWidth: 0, color: tone === "down" ? "var(--text-danger)" : undefined } },
+  h(StatusDot, { tone, size: 7 }), h("span", { style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, children));
+
+  /** A scrolling page body whose content sits in a centered column (`maxWidth`), as Buzz's settings and notes pages read. */
+  const CenteredScroll = ({ maxWidth = "64rem", gap = 6, children }) => h("div", { style: { flex: 1, minHeight: 0, overflow: "auto" } },
+    h("div", { style: { maxWidth, margin: "0 auto", padding: "var(--space-5) var(--space-5) var(--space-8)", display: "flex", flexDirection: "column",
+      gap: `var(--space-${gap})` } }, children));
+
+  /** A line of small print where a host card has no row: "Loading…". */
+  const CardNote = ({ children }) => h("div", { className: "text-caption text-subtle", style: { padding: "var(--space-1) var(--space-2)" } }, children);
+
+  const QuotaMeters = ({ children }) => h("div", {
+    style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 9rem), 1fr))", gap: "var(--space-3)" },
+  }, children);
+
   /** Keycap hint (⌘K, /, ↵). */
   const Kbd = ({ children }) =>
     h("kbd", {
@@ -1601,43 +1888,35 @@ function buzzUi(React, { nativeSelect = false } = {}) {
     if (!items.length) return null;
     const shown = collapsed ? [] : all ? items : items.slice(0, limit);
     const overflow = items.length - shown.length;
+    // One quiet line per alert, as Buzz lists read: what happened, what to do, then its action. No cards on a tinted band.
     return h("section", {
       "aria-label": title,
-      style: { display: "flex", flexDirection: "column", gap: "var(--space-2)", padding: "var(--space-2) var(--space-3)",
-        borderBottom: "1px solid var(--border-standard)",
-        background: "color-mix(in srgb, var(--affordance-danger) 6%, var(--surface-panel))" },
+      style: { display: "flex", flexDirection: "column", gap: "var(--space-1)", padding: "var(--space-2) var(--space-3)", borderBottom: "1px solid var(--border-standard)" },
     },
       h("div", { className: "flex items-center justify-between gap-2" },
         h("div", { className: "flex items-center gap-2" },
           h(StatusDot, { tone: items.some((i) => i.severity === "down") ? "down" : "warning", size: 8 }),
           h("span", { className: "text-label-sm text-standard" }, title),
           h("span", { className: "text-caption text-subtle tabular-nums" }, countLabel ? countLabel(items.length) : String(items.length))),
-        onToggle ? h(Button, { variant: "ghost", size: "sm", onClick: onToggle }, collapsed ? `Show (${items.length})` : "Hide") : null),
-      !collapsed ? h("div", {
-        style: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(18rem, 1fr))", gap: "var(--space-2)" },
-      }, ...shown.map((item, idx) => h("div", {
+        h("span", { className: "flex items-center gap-1" },
+          !collapsed && (overflow > 0 || all) && items.length > limit
+            ? h(Button, { variant: "ghost", size: "sm", onClick: () => setAll((v) => !v) }, all ? "Show fewer" : `Show ${overflow} more`) : null,
+          onToggle ? h(Button, { variant: "ghost", size: "sm", onClick: onToggle }, collapsed ? `Show (${items.length})` : "Hide") : null)),
+      ...shown.map((item, idx) => h("div", {
         key: item.id ?? `${item.title}-${idx}`,
-        // What happened, what to do (it may wrap), then the action on its own line: the button never squeezes the words.
-        style: { display: "flex", flexDirection: "column", alignItems: "stretch", gap: "var(--space-2)",
-          padding: "var(--space-2) var(--space-3)", borderRadius: "var(--radius-control)",
-          background: "var(--surface-panel)", border: "1px solid var(--border-standard)", minWidth: 0 },
+        style: { display: "flex", alignItems: "center", gap: "var(--space-2)", minWidth: 0, minHeight: "2.25rem",
+          borderTop: idx ? "1px solid var(--border-standard)" : undefined },
       },
         h("button", {
           type: "button", onClick: () => onSelect?.(item),
-          style: { display: "flex", flexDirection: "column", gap: "2px", minWidth: 0, flex: 1, textAlign: "left",
-            background: "transparent", border: 0, padding: 0, cursor: "pointer", color: "inherit" },
+          style: { display: "flex", alignItems: "baseline", gap: "var(--space-2)", minWidth: 0, flex: 1, textAlign: "left",
+            background: "transparent", border: 0, padding: "var(--space-1) 0", cursor: "pointer", color: "inherit" },
         },
-          h("span", { className: "flex items-center gap-1 text-label-sm text-standard", style: { minWidth: 0 } },
-            h(StatusDot, { tone: item.severity === "down" ? "down" : "warning", size: 7 }),
-            h("span", { style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, item.title)),
-          item.detail ? h("span", { className: "text-caption text-subtle",
-            style: { overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" } }, item.detail) : null),
-        (item.action && onAction) || (item.jump && onJump) ? h("span", { style: { display: "flex", alignItems: "center", gap: "var(--space-1)" } },
-          item.action && onAction ? h(Button, { size: "sm", variant: "outline", onClick: () => onAction(item) }, item.action) : null,
-          item.jump && onJump ? h(IconButton, { label: `Open ${item.title}`, glyph: "external", onClick: () => onJump(item) }) : null) : null))) : null,
-      !collapsed && (overflow > 0 || all) && items.length > limit
-        ? h("span", null, h(Button, { variant: "ghost", size: "sm", onClick: () => setAll((v) => !v) }, all ? "Show fewer" : `Show ${overflow} more`))
-        : null);
+          h("span", { style: { alignSelf: "center", display: "inline-flex" } }, h(StatusDot, { tone: item.severity === "down" ? "down" : "warning", size: 7 })),
+          h("span", { className: "text-label-sm text-standard", style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: "none", maxWidth: "45%" } }, item.title),
+          item.detail ? h("span", { className: "text-caption text-subtle", style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 } }, item.detail) : null),
+        item.action && onAction ? h(Button, { size: "sm", variant: "outline", onClick: () => onAction(item) }, item.action) : null,
+        item.jump && onJump ? h(IconButton, { label: `Open ${item.title}`, glyph: "external", onClick: () => onJump(item) }) : null)));
   };
 
   /** Dense sticky-header sortable & groupable DataTable for 100-500+ rows. */
@@ -1802,7 +2081,7 @@ function buzzUi(React, { nativeSelect = false } = {}) {
   };
 
   /** Responsive 3-pane Command Center workspace (top strip, attention lane, left community rail, center main, right agent drawer). */
-  const CommandWorkspace = ({ label = "Command Center", strip = null, lane = null, rail = null, railHeader = null, railLabel = "Communities", main = null, mainHeader = null, drawer = null, drawerLabel = "Agent details" }) => {
+  const CommandWorkspace = ({ label = "Command Center", strip = null, lane = null, rail = null, railHeader = null, railLabel = "Communities", main = null, mainHeader = null, drawer = null, drawerLabel = "Agent details", mainMaxWidth = null }) => {
     const box = React.useRef(null);
     const [width, setWidth] = React.useState(1280);
     React.useLayoutEffect(() => {
@@ -1829,7 +2108,7 @@ function buzzUi(React, { nativeSelect = false } = {}) {
           h("div", { style: { flex: 1, minHeight: 0, overflow: "auto", padding: "var(--space-2)" } }, rail)) : null,
         !(narrow && drawer) ? h("div", { style: { ...pane, flex: 1 } },
           mainHeader ? h("div", { style: { flex: "0 0 auto" } }, mainHeader) : null,
-          h("div", { style: { ...pane, flex: 1 } }, main)) : null,
+          h("div", { style: { ...pane, flex: 1, ...(mainMaxWidth ? { width: "100%", maxWidth: mainMaxWidth, margin: "0 auto" } : {}) } }, main)) : null,
         drawer ? h("aside", {
           "aria-label": drawerLabel,
           style: { ...pane, flex: narrow ? 1 : "0 0 min(25rem, 38%)", borderLeft: narrow ? undefined : "1px solid var(--border-standard)", background: "var(--surface-panel)" },
@@ -1913,11 +2192,193 @@ function buzzUi(React, { nativeSelect = false } = {}) {
       style: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(17.5rem, 1fr))", gap: "var(--space-3)", padding: "var(--space-3)", alignContent: "start" } },
       ...each(children).map((child, i) => h("div", { role: "listitem", key: child?.key ?? i, style: { minWidth: 0 } }, child)));
 
-  return { VARIANTS, SectionTitle, Group, Row, Button, Input, Switch, SwitchRow, Pill, Popup, Native, TextField, Stack, Column, Actions, Note, ErrorLine, Spinner, Status, Value, Alert, Code,
-    Header, IconButton, PanelHeader, Page, Subview, Surface, PanelBody, Fill, Toolbar, Badge, SearchField, EmptyState, NavItem, Tabs, Disclosure, CountBadge, Dot, LinkChip, OneTimeCode, CodeColumn, Failure, Notice,
-    Frame, Avatar, Byline, Canvas, Layers, CanvasImage, QuietLine, Question, Permits, Article, InfoCard, Chip, ChipRow, AvatarCell, Hero, FlowStrip, Accordion, RosterTable, DiffText, ChangeTable, MediaPair, DecisionBar, DecisionCard, Skeleton, Checkbox, SelectRow, ListGroup, Split, MessageCard, MessageRow,
+  /** 32x32 rounded icon tile matching SelectRow's avatar slot, so rows with and
+   * without avatars align on one clean vertical axis and kinds read at a glance. */
+  const GlyphTile = ({ glyph, tone, label }) =>
+    h("span", {
+      "data-buzz-ui": "",
+      role: label ? "img" : undefined,
+      "aria-label": label,
+      "aria-hidden": label ? undefined : true,
+      style: {
+        display: "grid",
+        placeItems: "center",
+        width: "var(--space-8)",
+        height: "var(--space-8)",
+        borderRadius: "var(--radius-control)",
+        background: CATEGORICAL[tone]?.background ?? "var(--surface-inset)",
+        color: CATEGORICAL[tone]?.mark ?? "var(--text-secondary)",
+        border: CATEGORICAL[tone] ? undefined : "1px solid var(--border-standard)",
+      },
+    }, icon(ICON[glyph] ?? ICON.clock, 16));
+
+  /** Unwrapped full-width detail title block for narrow right panels: optional
+   * eyebrow/status line, natural wrapping heading, and quiet subtitle/metadata. */
+  const TitleBlock = ({ title, subtitle, eyebrow, children }) =>
+    h("div", { "data-buzz-ui": "", style: { display: "flex", flexDirection: "column", gap: "var(--space-2)", minWidth: 0 } },
+      eyebrow ?? null,
+      h("h2", { className: "m-0 text-body-lg text-standard", style: { fontWeight: 600, lineHeight: 1.3, overflowWrap: "anywhere", textWrap: "pretty" } }, title),
+      subtitle ? h("p", { className: "m-0 text-caption text-subtle", style: { overflowWrap: "anywhere", lineHeight: 1.4 } }, subtitle) : null,
+      ...each(children));
+
+  /** Full-width stacked item card (e.g. open questions, blockers): text always
+   * gets 100% of the column width and actions sit cleanly below it. */
+  const ItemCard = ({ title, meta, glyph, tone, actions, children }) =>
+    h("div", {
+      "data-buzz-ui": "",
+      style: {
+        display: "flex",
+        flexDirection: "column",
+        gap: "var(--space-2)",
+        minWidth: 0,
+        padding: "var(--space-3)",
+        borderRadius: "var(--radius-container)",
+        border: "1px solid var(--border-standard)",
+        background: "var(--surface-panel)",
+      },
+    },
+      h("div", { style: { display: "flex", alignItems: "flex-start", gap: "var(--space-2)", minWidth: 0 } },
+        glyph && ICON[glyph]
+          ? h("span", { "aria-hidden": true, style: { flex: "none", marginTop: "2px", color: CATEGORICAL[tone]?.mark ?? "var(--text-secondary)" } }, icon(ICON[glyph], 15))
+          : null,
+        h("div", { style: { display: "flex", flexDirection: "column", gap: "var(--space-1)", minWidth: 0, flex: 1 } },
+          h("p", { className: "m-0 text-body-sm text-standard", style: { overflowWrap: "anywhere", lineHeight: 1.45 } }, title),
+          meta ? h("span", { className: "text-caption text-subtle", style: { overflowWrap: "anywhere" } }, meta) : null)),
+      ...each(children),
+      actions ? h("div", { className: "flex flex-wrap items-center gap-2", style: { paddingTop: "var(--space-1)" } }, ...each(actions)) : null);
+
+  /** Full-width labeled segmented field (replaces squeezing Tabs into Row.trailing
+   * at narrow widths, so labels like Customer never wrap mid-word). */
+  const SegmentedField = ({ label, description, value, items = [], onChange, disabled = false }) =>
+    h("div", { "data-buzz-ui": "", style: { display: "grid", gap: "var(--space-1h)", minWidth: 0, opacity: disabled ? 0.65 : 1 } },
+      label ? h("span", { className: "text-label-sm text-standard" }, label) : null,
+      h(Tabs, {
+        variant: "segmented",
+        label: label || "Options",
+        value,
+        items,
+        fullWidth: true,
+        onChange: (next) => { if (!disabled) onChange?.(next); },
+      }),
+      description ? h("span", { className: "text-caption text-subtle", style: { lineHeight: 1.4 } }, description) : null);
+
+  /** Clean Buzz-styled file drop & picker for Context uploads (PDF, Word, Markdown, CSV, text). */
+  const FileDropZone = ({ label = "Upload a document", description = "PDF, Word (.docx), Markdown, CSV, or text — searchable text is extracted automatically.", accept = ".pdf,.docx,.md,.markdown,.txt,.csv,.json", file = null, onPick, onClear, disabled = false, error = "" }) => {
+    const inputRef = React.useRef(null);
+    const [dragOver, setDragOver] = React.useState(false);
+    const handleFiles = (files) => {
+      const picked = files?.[0];
+      if (!picked || disabled) return;
+      onPick?.(picked);
+    };
+    return h("div", { "data-buzz-ui": "", style: { display: "grid", gap: "var(--space-2)", minWidth: 0 } },
+      h("input", {
+        ref: inputRef,
+        type: "file",
+        accept,
+        disabled,
+        style: { display: "none" },
+        onChange: (event) => {
+          handleFiles(event.target?.files);
+          if (event.target) event.target.value = "";
+        },
+      }),
+      file
+        ? h("div", {
+            style: {
+              display: "flex", alignItems: "center", justifyContent: "space-between", gap: "var(--space-2)",
+              padding: "var(--space-3)", borderRadius: "var(--radius-container)",
+              border: "1px solid var(--border-prominent)", background: "var(--surface-panel)", minWidth: 0,
+            },
+          },
+            h("div", { style: { display: "grid", gap: "var(--space-half)", minWidth: 0, flex: 1 } },
+              h("span", { className: "text-label-sm text-standard", style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, file.name),
+              h("span", { className: "text-caption text-subtle" }, `${file.contentType || "Document"} · ${file.sizeLabel || ""}`)),
+            h(Button, { size: "sm", variant: "subtle", disabled, onClick: onClear }, "Remove"))
+        : h("button", {
+            type: "button",
+            disabled,
+            onClick: () => inputRef.current?.click?.(),
+            onDragOver: (event) => { event.preventDefault(); if (!disabled) setDragOver(true); },
+            onDragLeave: () => setDragOver(false),
+            onDrop: (event) => { event.preventDefault(); setDragOver(false); handleFiles(event.dataTransfer?.files); },
+            style: {
+              display: "grid", gap: "var(--space-1h)", placeItems: "center", textAlign: "center", width: "100%",
+              padding: "var(--space-5) var(--space-4)", borderRadius: "var(--radius-container)",
+              border: `1.5px dashed ${dragOver ? "var(--border-prominent)" : "var(--border-standard)"}`,
+              background: dragOver ? "var(--surface-panel)" : "var(--surface-inset)",
+              color: "inherit", cursor: disabled ? "default" : "pointer",
+            },
+          },
+            h(GlyphTile, { glyph: "pin", tone: dragOver ? "blue" : undefined }),
+            h("span", { className: "text-label-sm text-standard" }, label),
+            h("span", { className: "text-caption text-subtle", style: { maxWidth: "36ch", lineHeight: 1.4 } }, description)),
+      error ? ErrorLine(error) : null);
+  };
+
+  /** Notion-style borderless reading page: breadcrumb, single H1 title, optional
+   * summary, compact property strip, collapsible outline with keyboard-accessible
+   * heading jump buttons, and distraction-free body. */
+  const DocCanvas = ({ breadcrumb, title, description, properties, outline = [], children }) => {
+    const [outlineOpen, setOutlineOpen] = React.useState(false);
+    const bodyRef = React.useRef(null);
+    const normHeading = (text) => String(text ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+    const jumpToHeading = (targetText, occurrence = 0) => {
+      const container = bodyRef.current;
+      if (!container || typeof container.querySelectorAll !== "function") return;
+      const needle = normHeading(targetText);
+      const headings = Array.from(container.querySelectorAll("h1, h2, h3, h4"));
+      const matches = headings.filter((el) => normHeading(el.textContent) === needle);
+      const hit = matches[occurrence] ?? matches[0]
+        ?? headings.find((el) => normHeading(el.textContent).includes(needle));
+      if (!hit) return;
+      try { hit.scrollIntoView({ behavior: "smooth", block: "start" }); } catch { try { hit.scrollIntoView(); } catch {} }
+      try {
+        if (!hit.hasAttribute("tabindex")) hit.setAttribute("tabindex", "-1");
+        hit.focus({ preventScroll: true });
+      } catch {}
+    };
+    const seenCounts = new Map();
+    const outlineWithOcc = outline.map((item) => {
+      const key = normHeading(item.text);
+      const occ = seenCounts.get(key) ?? 0;
+      seenCounts.set(key, occ + 1);
+      return { ...item, occurrence: occ };
+    });
+    return h("article", { "data-buzz-ui": "", style: { display: "grid", gap: "var(--space-3)", minWidth: 0 } },
+      h("header", { style: { display: "grid", gap: "var(--space-2)", minWidth: 0, paddingBottom: "var(--space-3)", borderBottom: "1px solid var(--border-standard)" } },
+        breadcrumb ? h("span", { className: "text-caption text-subtle", style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, breadcrumb) : null,
+        h("h1", { className: "m-0 text-heading text-standard", style: { fontWeight: 650, lineHeight: 1.25, overflowWrap: "anywhere", textWrap: "pretty" } }, title),
+        description ? h("p", { className: "m-0 text-body-sm text-secondary", style: { lineHeight: 1.45, overflowWrap: "anywhere" } }, description) : null,
+        properties ? h("div", { className: "flex flex-wrap items-center gap-1.5", style: { paddingTop: "var(--space-half)" } }, properties) : null),
+      outlineWithOcc.length >= 2
+        ? h("nav", { "aria-label": "On this page", style: { borderRadius: "var(--radius-control)", border: "1px solid var(--border-standard)", background: "var(--surface-inset)", padding: "var(--space-2) var(--space-3)" } },
+            h("button", {
+              type: "button",
+              "aria-expanded": outlineOpen,
+              onClick: () => setOutlineOpen((v) => !v),
+              style: { all: "unset", cursor: "pointer", width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "var(--space-2)" },
+            },
+              h("span", { className: "text-caption text-subtle", style: { fontWeight: "var(--type-weight-medium)" } }, `On this page · ${outlineWithOcc.length} sections`),
+              h("span", { "aria-hidden": true, style: { display: "inline-flex", transform: outlineOpen ? "rotate(0deg)" : "rotate(-90deg)", color: "var(--text-subtle)" } }, icon(ICON.chevron, 12))),
+            outlineOpen
+              ? h("ol", { style: { margin: "var(--space-2) 0 0", padding: 0, listStyle: "none", display: "grid", gap: "var(--space-1)" } },
+                  ...outlineWithOcc.map((item, idx) => h("li", { key: `${item.text}-${idx}`, style: { paddingInlineStart: item.level >= 3 ? "var(--space-3)" : 0, minWidth: 0 } },
+                    h(Button, {
+                      variant: "link",
+                      size: "text",
+                      onClick: () => jumpToHeading(item.text, item.occurrence),
+                    }, item.text))))
+              : null)
+        : null,
+      h("div", { ref: bodyRef, style: { minWidth: 0 } }, ...each(children)));
+  };
+
+  return { LeftMeter, LogoTile, InitialTile, GlyphTile, TitleBlock, ItemCard, SegmentedField, FileDropZone, DocCanvas, CardNote, IconLabel, ListSection, ListRow, ToneText, CenteredScroll, DotLabel, VARIANTS, SectionTitle, Section, Group, Row, Button, Input, Switch, SwitchRow, Pill, Popup, Native, TextField, Stack, Column, Actions, Note, ErrorLine, Spinner, Status, Value, Alert, Code,
+    Header, IconButton, PanelHeader, PanelFrame, BackButton, Page, Subview, Surface, PanelBody, Fill, Toolbar, Badge, SearchField, EmptyState, NavItem, Tabs, Disclosure, CountBadge, Dot, LinkChip, OneTimeCode, CodeColumn, Failure, Notice,
+    Frame, Avatar, Byline, Canvas, Layers, LivePage, CanvasImage, ViewSwitch, QuietLine, Question, Permits, Article, InfoCard, Chip, ChipRow, AvatarCell, Hero, FlowStrip, Accordion, RosterTable, DiffText, ChangeTable, MediaPair, DecisionBar, DecisionCard, Skeleton, Checkbox, ChoiceCards, SelectRow, ListGroup, Split, MessageCard, MessageRow,
     BoardWorkspace, BoardColumns, BoardColumn, BoardCard, TonePill, FilterPills, ContextBox,
-    StatusDot, StatusBadge, Kbd, ActivityStrip, AttentionLane, DataTable, CommandPalette, CommandWorkspace, RailRow, AvatarStack, CommunityTile, TileGrid,
+    StatusDot, StatusBadge, QuotaMeter, QuotaMeters, Kbd, ActivityStrip, AttentionLane, DataTable, CommandPalette, CommandWorkspace, RailRow, AvatarStack, CommunityTile, TileGrid,
     Title, Heading, Paragraph, Caption, Strong, Lines, Line, Pre, ICON,
     AgentBrowse, AgentGrid, AgentCard, Columns, CardMark, AgentPortrait, AgentPanel, AgentProfile, NameInput, NameActions, Menu, AvatarChoices, HeaderTab, Picture, Glyph, glyphImage, COPIED, COPIED_FROM, AVATARS };
 }
@@ -1935,28 +2396,52 @@ const COLUMNS = [
   { id: "later", label: "Later", glyph: "clock", tone: "violet" },
   { id: "done", label: "Done", glyph: "circleCheck", tone: "teal" },
 ];
-const FEEDBACK_KINDS = [
-  { id: "bug", label: "Bug" },
-  { id: "feature", label: "Feature" },
-  { id: "connector", label: "Connector" },
-];
-const FEEDBACK_IMPACTS = [
-  { id: "blocking", label: "Blocking" },
-  { id: "annoying", label: "Annoying" },
-  { id: "idea", label: "Idea" },
-];
 const STAFF_FILTERS = [
   { value: "all", label: "All" },
   { value: "work", label: "With chat" },
   { value: "requested", label: "Requested" },
   { value: "needs_title", label: "Needs title" },
 ];
-const STOP_WORDS = new Set([
-  "the", "and", "for", "with", "that", "this", "from", "when", "into", "have", "has", "was", "are",
-  "not", "but", "you", "your", "our", "can", "cant", "could", "should", "would", "will", "just",
-  "more", "some", "also", "then", "than", "them", "they", "their", "what", "which", "about", "after",
-  "before", "still", "only", "been", "does", "dont", "cant", "black", "roadmap", "feedback",
-]);
+const ITEM_KINDS = [
+  { id: "task", label: "Task", tone: "neutral" },
+  { id: "decision", label: "Decision", tone: "violet" },
+  { id: "blocker", label: "Blocker", tone: "magenta" },
+  { id: "onboarding", label: "Onboarding", tone: "teal" },
+  { id: "request", label: "Request", tone: "cyan" },
+];
+const WAITING_OPTIONS = [
+  { id: "black4", label: "Black 4", tone: "amber" },
+  { id: "customer", label: "Customer", tone: "cyan" },
+  { id: "none", label: "None", tone: "neutral" },
+];
+const VISIBILITY_OPTIONS = [
+  { id: "shared", label: "Shared" },
+  { id: "internal", label: "Black 4 internal" },
+];
+const itemKindLabel = (id) => ITEM_KINDS.find((item) => item.id === id)?.label ?? "Task";
+const itemKindTone = (id) => ITEM_KINDS.find((item) => item.id === id)?.tone ?? "neutral";
+const waitingTone = (id) => (id === "black4" ? "amber" : id === "customer" ? "cyan" : "neutral");
+const waitingLabel = (id, businessName) => {
+  if (id === "black4") return "Waiting on Black 4";
+  if (id === "customer") return businessName ? `Waiting on ${businessName}` : "Waiting on customer";
+  return "";
+};
+const hostOf = (value) => {
+  try { return new URL(String(value ?? "").replace(/^relay:/, "")).host.toLowerCase(); }
+  catch { return ""; }
+};
+const parseBuzzMessageUrl = (url) => {
+  if (typeof url !== "string" || !url.startsWith("buzz://message?")) return null;
+  try {
+    const parsed = new URL(url);
+    const channel = parsed.searchParams.get("channel") ?? "";
+    const id = parsed.searchParams.get("id") ?? "";
+    const root = parsed.searchParams.get("thread") ?? undefined;
+    if (!CHANNEL.test(channel) || !HEX.test(id) || (root && !HEX.test(root))) return null;
+    return { channel, id, root };
+  } catch { return null; }
+};
+const cleanItemDetails = (value) => String(value ?? "").replace(/\r\n?/g, "\n").trim().slice(0, 4000).trimEnd().toWellFormed();
 const BEGIN = "<!-- black4.roadmap v1 -->";
 const END = "<!-- /black4.roadmap -->";
 const ENTRY = "<!-- roadmap-card ";
@@ -1968,9 +2453,6 @@ const PRIVATE_TITLE = "Idea from a private chat";
 const errorText = (error) => error instanceof Error ? error.message : String(error);
 const columnName = (id) => COLUMNS.find((column) => column.id === id)?.label;
 const columnTone = (id) => COLUMNS.find((column) => column.id === id)?.tone ?? "neutral";
-const kindLabel = (id) => FEEDBACK_KINDS.find((item) => item.id === id)?.label ?? "Feature";
-const impactLabel = (id) => FEEDBACK_IMPACTS.find((item) => item.id === id)?.label ?? "Annoying";
-const impactTone = (id) => (id === "blocking" ? "magenta" : id === "annoying" ? "amber" : "neutral");
 const tag = (event, key) => event.tags.find(([name]) => name === key)?.[1];
 const messageChannel = (event) => {
   const tags = event.tags.filter(([name]) => name === "h");
@@ -1984,56 +2466,254 @@ const messageLink = ({ channel, id, root }) => `buzz://message?${new URLSearchPa
 const cleanTitle = (value) => value.trim().replace(/\s+/g, " ").slice(0, 160).trimEnd().toWellFormed();
 const lookupText = (value) => value.normalize("NFKC").toLowerCase().trim().replace(/\s+/g, " ");
 
-export function parseFeedbackDraft(content) {
-  const raw = String(content ?? "").slice(0, 4096).trim();
-  const match = raw.match(/^Black 4 feedback draft\r?\n([^\r\n]+)\r?\n([\s\S]+)$/);
-  if (!match) return null;
-  const title = cleanTitle(match[1]);
-  let rest = match[2].replace(/^\r?\n/, "");
-  let kind = "feature";
-  let impact = "annoying";
-  for (let i = 0; i < 2; i++) {
-    const kindMatch = rest.match(/^(?:Category|Kind|Type)\s*:\s*(bug|feature|connector)\r?\n+/i);
-    if (kindMatch) { kind = kindMatch[1].toLowerCase(); rest = rest.slice(kindMatch[0].length); continue; }
-    const impactMatch = rest.match(/^(?:Impact|Severity|Priority)\s*:\s*(blocking|annoying|idea)\r?\n+/i);
-    if (impactMatch) { impact = impactMatch[1].toLowerCase(); rest = rest.slice(impactMatch[0].length); continue; }
-    break;
+const LEGACY_OWNER = "__legacy__";
+
+export function readSessionRoster(session, { viewer, label } = {}) {
+  const humans = new Map();
+  const agents = new Map();
+  const archivedKeys = new Set();
+  const missing = [];
+  if (!session) return { humans, agents, archivedKeys, missing, hydrated: false };
+  let profiles;
+  try { profiles = session.profiles?.snapshot?.(); } catch { profiles = undefined; }
+  const viewerKey = typeof viewer === "string" && HEX.test(viewer.toLowerCase()) ? viewer.toLowerCase() : null;
+  const hydrated = !!(profiles && typeof profiles.size === "number" && profiles.size > 0);
+
+  const seenMissing = new Set();
+  try {
+    const channels = session.channels?.list?.()?.channels ?? [];
+    for (const ch of channels) {
+      if (!ch || ch.archived || !Array.isArray(ch.members)) continue;
+      for (const rawKey of ch.members) {
+        if (typeof rawKey !== "string") continue;
+        const key = rawKey.toLowerCase();
+        if (!HEX.test(key)) continue;
+        if (profiles && !profiles.has(rawKey) && !profiles.has(key) && !seenMissing.has(key)) {
+          seenMissing.add(key);
+          missing.push(key);
+        }
+      }
+    }
+  } catch {}
+
+  if (profiles && typeof profiles.forEach === "function") {
+    profiles.forEach((profile, rawKey) => {
+      if (typeof rawKey !== "string") return;
+      const pubkey = rawKey.toLowerCase();
+      if (!HEX.test(pubkey)) return;
+      if (!profile) return;
+      if (profile.archived === true || profile.deleted === true || profile.removed === true) {
+        archivedKeys.add(pubkey);
+        return;
+      }
+      const isAgent = profile.isAgent === true;
+      const rawName = !profile.nameIsFallback && typeof profile.name === "string" && profile.name.trim()
+        ? profile.name.trim()
+        : (typeof profile.displayName === "string" && profile.displayName.trim() ? profile.displayName.trim() : "");
+      const name = rawName || (!isAgent && pubkey === viewerKey ? "You" : "");
+      if (!name) return;
+      const picture = typeof profile.picture === "string" && profile.picture.trim() ? profile.picture.trim() : undefined;
+      const entry = {
+        pubkey,
+        name,
+        picture,
+        isAgent,
+        isViewer: !isAgent && pubkey === viewerKey,
+        ...(label ? { communityLabel: label } : {}),
+      };
+      if (isAgent) agents.set(pubkey, entry);
+      else humans.set(pubkey, entry);
+    });
   }
-  const details = cleanDetails(rest);
-  if (!title || !details) return null;
-  return { title, details, kind, impact };
+  return { humans, agents, archivedKeys, missing, hydrated };
 }
 
-function similarityTerms(value) {
-  return [...new Set(
-    lookupText(value).replace(/[^a-z0-9\s]+/g, " ").split(" ")
-      .filter((term) => term.length >= 3 && !STOP_WORDS.has(term)),
-  )];
+export function collectCommunityRoster({ target, communityReader, targetBusiness = null, businesses = [] } = {}) {
+  const viewer = typeof target?.viewer === "string" && HEX.test(target.viewer.toLowerCase())
+    ? target.viewer.toLowerCase()
+    : null;
+  const activeSession = target?.session ?? null;
+  const activeHost = hostOf(target?.origin);
+  const humanMap = new Map();
+  const agentMap = new Map();
+  const byPubkey = new Map();
+  const archivedKeys = new Set();
+  const missingKeys = new Set();
+  const hydratedHosts = new Set();
+  const sessions = [];
+  const missingBySession = new Map();
+  const seenSessions = new Set();
+
+  const mergeEntry = (bucket, pubkey, entry, staffOnly) => {
+    const existing = bucket.get(pubkey);
+    if (!existing) {
+      const next = staffOnly ? { ...entry, staffOnly: true } : entry;
+      bucket.set(pubkey, next);
+      byPubkey.set(pubkey, next);
+    } else if (!existing.picture && entry.picture) {
+      const upgraded = { ...existing, picture: entry.picture };
+      bucket.set(pubkey, upgraded);
+      byPubkey.set(pubkey, upgraded);
+    }
+  };
+
+  const ingest = (session, opts = {}) => {
+    if (!session || seenSessions.has(session)) return;
+    seenSessions.add(session);
+    sessions.push(session);
+    const { humans, agents, archivedKeys: sessionArchived, missing, hydrated } = readSessionRoster(session, { viewer, label: opts.label });
+    if (hydrated && opts.host) hydratedHosts.add(opts.host);
+    if (missing.length) {
+      missingBySession.set(session, missing);
+      for (const key of missing) missingKeys.add(key);
+    }
+    for (const key of sessionArchived) archivedKeys.add(key);
+    for (const [pubkey, person] of humans) mergeEntry(humanMap, pubkey, person, opts.staffOnly);
+    for (const [pubkey, bot] of agents) mergeEntry(agentMap, pubkey, bot, opts.staffOnly);
+  };
+
+  let inventory = null;
+  try { inventory = communityReader?.snapshot?.() ?? null; } catch { inventory = null; }
+  const readerViewer = inventory?.viewer ?? viewer;
+  const retainedForHost = (host) => {
+    if (!host || !communityReader || !readerViewer) return null;
+    const membership = (inventory?.memberships ?? []).find((m) => m?.id && hostOf(m.id) === host);
+    if (!membership) return null;
+    try { return communityReader.retained?.({ viewer: readerViewer, communityOrigin: membership.id })?.session ?? null; }
+    catch { return null; }
+  };
+
+  if (targetBusiness) {
+    if (targetBusiness.host && targetBusiness.host === activeHost) {
+      ingest(activeSession, { label: targetBusiness.name, host: activeHost });
+    } else {
+      const bizSession = retainedForHost(targetBusiness.host);
+      if (bizSession) ingest(bizSession, { label: targetBusiness.name, host: targetBusiness.host });
+      // Also allow assigning Black 4 staff humans or staff agents from the active Black 4 community.
+      ingest(activeSession, { label: "Black 4", host: activeHost, staffOnly: !!bizSession });
+    }
+  } else {
+    ingest(activeSession, { host: activeHost });
+    for (const biz of businesses ?? []) {
+      if (!biz?.host || biz.host === activeHost) continue;
+      const bizSession = retainedForHost(biz.host);
+      if (bizSession) ingest(bizSession, { label: biz.name, host: biz.host });
+    }
+  }
+
+  const sortRoster = (entries) => [...entries].sort((a, b) => {
+    if (a.isViewer !== b.isViewer) return a.isViewer ? -1 : 1;
+    if (!!a.staffOnly !== !!b.staffOnly) return a.staffOnly ? 1 : -1;
+    return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+  });
+  const hasBusinessSession = targetBusiness?.host ? hydratedHosts.has(targetBusiness.host) : hydratedHosts.has(activeHost);
+  return {
+    humans: sortRoster(humanMap.values()),
+    agents: sortRoster(agentMap.values()),
+    byPubkey,
+    activeAgentKeys: new Set(agentMap.keys()),
+    archivedKeys,
+    missingKeys,
+    hydratedHosts,
+    hasBusinessSession,
+    sessions,
+    missingBySession,
+  };
 }
 
-export function findSimilarCards(cards, title, details = "", limit = 3) {
-  if (!Array.isArray(cards) || !cards.length) return [];
-  const normTitle = lookupText(title ?? "");
-  const titleTerms = similarityTerms(title ?? "");
-  const detailTerms = similarityTerms(details ?? "").slice(0, 16);
-  const terms = [...new Set([...titleTerms, ...detailTerms])];
-  if (!normTitle && !terms.length) return [];
-  return cards.flatMap((card) => {
-    const cardTitle = lookupText(card.title);
-    const cardText = `${cardTitle} ${lookupText(card.details ?? "")}`;
-    let score = 0;
-    if (normTitle.length >= 4 && (cardTitle === normTitle || cardTitle.includes(normTitle) || normTitle.includes(cardTitle))) score += 6;
-    for (const term of titleTerms) {
-      if (cardTitle.includes(term)) score += 2.5;
-      else if (cardText.includes(term)) score += 1;
+export function resolveAssignee(item, rosterOrByPubkey, viewer) {
+  if (!item) return null;
+  const byPubkey = rosterOrByPubkey instanceof Map ? rosterOrByPubkey : rosterOrByPubkey?.byPubkey;
+  const rawKey = typeof item.ownerPubkey === "string" && HEX.test(item.ownerPubkey.toLowerCase())
+    ? item.ownerPubkey.toLowerCase()
+    : null;
+  const viewerKey = typeof viewer === "string" && HEX.test(viewer.toLowerCase()) ? viewer.toLowerCase() : null;
+  if (rawKey) {
+    const live = byPubkey?.get?.(rawKey);
+    const name = live?.name || (typeof item.ownerName === "string" && item.ownerName.trim()) || `Buzz user (${rawKey.slice(0, 8)}…)`;
+    return {
+      pubkey: rawKey,
+      name,
+      picture: live?.picture,
+      isViewer: !!viewerKey && rawKey === viewerKey,
+    };
+  }
+  const fallback = typeof item.ownerName === "string" ? item.ownerName.trim() : "";
+  if (fallback) return { pubkey: null, name: fallback, picture: undefined, isViewer: false };
+  return null;
+}
+
+export function resolveAgentAssignee(item, rosterOrByPubkey, itemBusinessHost = "") {
+  if (!item) return null;
+  const isMap = rosterOrByPubkey instanceof Map;
+  const byPubkey = isMap ? rosterOrByPubkey : rosterOrByPubkey?.byPubkey;
+  const archivedKeys = isMap ? null : rosterOrByPubkey?.archivedKeys;
+  const activeAgentKeys = isMap ? null : rosterOrByPubkey?.activeAgentKeys;
+  const missingKeys = isMap ? null : rosterOrByPubkey?.missingKeys;
+  const hydratedHosts = isMap ? null : rosterOrByPubkey?.hydratedHosts;
+  const hasHostSession = itemBusinessHost
+    ? !!hydratedHosts?.has?.(itemBusinessHost)
+    : (!isMap && !!rosterOrByPubkey?.hasBusinessSession);
+
+  const rawKey = typeof item.agentPubkey === "string" && HEX.test(item.agentPubkey.toLowerCase())
+    ? item.agentPubkey.toLowerCase()
+    : null;
+  if (rawKey) {
+    // Killed/archived agents gracefully fall off and appear unassigned.
+    if (archivedKeys?.has?.(rawKey)) return null;
+    const live = byPubkey?.get?.(rawKey);
+    if (live && live.isAgent !== false) {
+      return { pubkey: rawKey, name: live.name, picture: live.picture };
     }
-    for (const term of detailTerms) {
-      if (titleTerms.includes(term)) continue;
-      if (cardTitle.includes(term)) score += 1.5;
-      else if (cardText.includes(term)) score += 0.5;
+    // When this business's community session is loaded and the agent is gone (killed or removed),
+    // gracefully fall off as unassigned instead of rendering a dead ghost agent.
+    if (hasHostSession && !missingKeys?.has?.(rawKey) && (!activeAgentKeys || !activeAgentKeys.has(rawKey))) {
+      return null;
     }
-    return score >= 2 ? [{ card, score }] : [];
-  }).sort((a, b) => b.score - a.score || (b.card.upvotes ?? 0) - (a.card.upvotes ?? 0)).slice(0, limit).map(({ card }) => card);
+    const name = (typeof item.agentName === "string" && item.agentName.trim()) || `Agent (${rawKey.slice(0, 8)}…)`;
+    return { pubkey: rawKey, name, picture: undefined };
+  }
+  const fallback = typeof item.agentName === "string" ? item.agentName.trim() : "";
+  if (fallback) return { pubkey: null, name: fallback, picture: undefined };
+  return null;
+}
+
+export function buildAssigneeOptions(roster, currentPubkey, currentName, { emptyLabel = "No owner", fallbackPrefix = "Buzz user", dropMissing = false } = {}) {
+  const normKey = typeof currentPubkey === "string" && HEX.test(currentPubkey.toLowerCase())
+    ? currentPubkey.toLowerCase()
+    : "";
+  const trimmedName = typeof currentName === "string" ? currentName.trim() : "";
+  const options = [{ id: "", label: emptyLabel }];
+  const byId = new Map();
+  for (const person of roster ?? []) {
+    const label = person.isViewer
+      ? `${person.name} (You)`
+      : person.staffOnly
+        ? `${person.name} (Black 4)`
+        : person.name;
+    options.push({ id: person.pubkey, label });
+    byId.set(person.pubkey, person);
+  }
+  const keepMissingKey = normKey && !byId.has(normKey) && !dropMissing;
+  const keepLegacy = !normKey && trimmedName && !dropMissing;
+  if (keepMissingKey) {
+    options.push({ id: normKey, label: trimmedName || `${fallbackPrefix} (${normKey.slice(0, 8)}…)` });
+  } else if (keepLegacy) {
+    options.push({ id: LEGACY_OWNER, label: trimmedName });
+  }
+  const value = normKey
+    ? (byId.has(normKey) || keepMissingKey ? normKey : "")
+    : (keepLegacy ? LEGACY_OWNER : "");
+  const resolve = (nextId) => {
+    if (!nextId) return { pubkey: "", name: "" };
+    if (nextId === LEGACY_OWNER) return { pubkey: "", name: trimmedName };
+    const found = byId.get(nextId);
+    return {
+      pubkey: nextId,
+      name: (found?.name || (nextId === normKey ? trimmedName : "")).slice(0, 120),
+    };
+  };
+  return { value, options, resolve };
 }
 
 async function hashPublicCardId(rawId) {
@@ -2238,6 +2918,37 @@ function abortablePause(delay, signal) {
   });
 }
 
+// Customer roadmap tickets sort by an integer position within each stage
+// (0 to 100,000). Placing a ticket takes the midpoint of its new neighbours
+// when there is room, so one save does it. Otherwise the whole column is
+// renumbered with even gaps, which leaves room for later moves.
+const ROADMAP_MAX_POSITION = 100_000;
+const ROADMAP_POSITION_STEP = 1024;
+
+/** The saves that put `moved` into `column` (that stage's tickets in board
+ * order) before the ticket `beforeId`, or last when `beforeId` is null. */
+export function planRoadmapOrder(column, moved, beforeId = null) {
+  const rest = column.filter((item) => item.id !== moved.id);
+  const found = beforeId ? rest.findIndex((item) => item.id === beforeId) : -1;
+  const at = found < 0 ? rest.length : found;
+  const order = [...rest.slice(0, at), moved, ...rest.slice(at)];
+  const sameSpot = column.length === order.length && column.every((item, index) => item.id === order[index].id);
+  if (sameSpot) return [];
+  const prev = at > 0 ? rest[at - 1].position : null;
+  const next = at < rest.length ? rest[at].position : null;
+  const ascending = rest.every((item, index) => index === 0 || item.position >= rest[index - 1].position);
+  if (ascending) {
+    const low = prev ?? -1;
+    const high = next ?? Math.min(ROADMAP_MAX_POSITION + 1, low + 2 * ROADMAP_POSITION_STEP);
+    if (high - low >= 2) return [{ id: moved.id, position: Math.floor((low + high) / 2) }];
+  }
+  const step = Math.max(1, Math.min(ROADMAP_POSITION_STEP, Math.floor(ROADMAP_MAX_POSITION / order.length)));
+  return order
+    .map((item, index) => ({ item, position: index * step }))
+    .filter(({ item, position }) => item.id === moved.id || item.position !== position)
+    .map(({ item, position }) => ({ id: item.id, position }));
+}
+
 // All callers write objects against the latest Canvas revision. A local queue
 // also avoids competing with this device's own unresolved Canvas outbox item.
 export function createStore(session, active, lifetime) {
@@ -2291,8 +3002,8 @@ export function createStore(session, active, lifetime) {
     queue = work.catch(() => {});
     return work;
   };
-  const add = ({ title, details, column = "later", source, command, privateSource, feedbackId }, signal, preflight) => {
-    const card = { id: feedbackId ?? command ?? source?.id ?? crypto.randomUUID(), title: cleanTitle(title),
+  const add = ({ title, details, column = "later", source, command, privateSource }, signal, preflight) => {
+    const card = { id: command ?? source?.id ?? crypto.randomUUID(), title: cleanTitle(title),
       details: cleanDetails(details), column, ...(source && { source }), ...(command && { command }),
       ...(privateSource && { privateSource: true }) };
     if (!card.title || !columnName(card.column)) throw new Error("Enter a title and choose a column.");
@@ -2444,11 +3155,11 @@ export function createWorkStarter(store, session, lifetime) {
   };
 }
 
-function createRuntime(ctx, connected) {
+function createRuntime(ctx, connected, relayService = ctx.relay) {
   const { session, origin, viewer } = connected;
   const lifetime = new AbortController();
-  const active = () => !lifetime.signal.aborted && ctx.relay.snapshot().session === session
-    && ctx.relay.snapshot().status === "ready";
+  const active = () => !lifetime.signal.aborted && relayService.snapshot().session === session
+    && relayService.snapshot().status === "ready";
   const store = createStore(session, active, lifetime.signal);
   const startWork = createWorkStarter(store, session, lifetime.signal);
   const origins = privateSources(session.scope);
@@ -2490,7 +3201,17 @@ function createRuntime(ctx, connected) {
   });
   const open = async (link) => {
     if (!active()) throw new Error("Open Roadmap again in the original community.");
-    const result = await ctx.navigation.open({
+    const nav = ctx.navigation ?? (() => { try { return ctx.reflect?.get?.("navigation"); } catch { return undefined; } })();
+    if (!nav?.open) throw new Error("Buzz couldn’t open that conversation.");
+    // Buzz replaces the whole page with "This page isn't available" when it can't
+    // open a channel. Look the channel up first, and keep the card open if it isn't here.
+    const channels = session.channels;
+    if (channels?.get && channels.resolve && !channels.get(link.channel)) {
+      try { await channels.resolve([link.channel], { priority: "foreground" }); } catch { /* still unknown below */ }
+      if (!active()) throw new Error("Open Roadmap again in the original community.");
+      if (!channels.get(link.channel)) throw new Error("This conversation is in a channel you can’t open from this community.");
+    }
+    const result = await nav.open({
       version: 1, kind: "conversation", scope: { viewer, communityOrigin: origin },
       channelId: link.channel, messageId: link.id, threadRootId: link.root,
     });
@@ -2522,11 +3243,13 @@ const originKey = (value) => {
   }
 };
 
-export function apply(ctx) {
+export function apply(ctx, mountWorkspace = null) {
   const React = ctx.react;
   const h = React.createElement;
   const { useEffect, useState, useSyncExternalStore } = React;
   const ui = buzzUi(React, { nativeSelect: true });
+  const relayService = ctx.relay;
+  const agentsService = ctx.agents;
   const HostDialog = ctx.reflect.get("ui")?.Dialog;
   const HostMarkdown = ctx.conversation?.ui?.Markdown;
   const HostThread = ctx.conversation?.ui?.Thread;
@@ -2535,6 +3258,8 @@ export function apply(ctx) {
   const navigationService = ctx.navigation ?? optional("navigation");
   const shortcutsService = optional("shortcuts");
   const notificationsService = optional("notifications");
+  const getCommunityReader = () => optional("communityReader");
+  const ensuredProfileKeys = new WeakMap();
   const idleSubscribe = () => () => {};
   let runtime;
 
@@ -2570,13 +3295,13 @@ export function apply(ctx) {
 
   ctx.effect(() => {
     const connect = () => {
-      const snapshot = ctx.relay.snapshot();
+      const snapshot = relayService.snapshot();
       if (runtime?.active()) return;
       runtime?.stop();
       runtime = snapshot.status === "ready" && snapshot.origin && snapshot.viewer
-        ? createRuntime(ctx, snapshot) : undefined;
+        ? createRuntime(ctx, snapshot, relayService) : undefined;
     };
-    const stop = ctx.relay.subscribe(connect);
+    const stop = relayService.subscribe(connect);
     connect();
     return () => {
       stop();
@@ -2585,7 +3310,7 @@ export function apply(ctx) {
     };
   });
 
-  const openBoard = () => ctx.navigation?.open?.({ version: 1, kind: "plugin", pluginId: PLUGIN, pageId: "board" });
+  const openBoard = () => navigationService?.open?.({ version: 1, kind: "page", pluginId: PLUGIN, pageId: "board" });
 
   function Dialog({ title, close, children }) {
     if (HostDialog) return h(HostDialog, {
@@ -2598,17 +3323,68 @@ export function apply(ctx) {
     try { return ctx.reflect.get("black4Roadmap") ?? null; }
     catch { return null; }
   };
-  const observeBridge = (listener) => ctx.on?.("internal/service", (name) => {
-    if (name === "black4Roadmap") listener();
-  }) ?? idleSubscribe();
+  const observeBridge = (listener) => {
+    try {
+      return ctx.on?.("internal/service", (name) => {
+        if (name === "black4Roadmap") listener();
+      }) ?? idleSubscribe();
+    } catch { return idleSubscribe(); }
+  };
   const noIdentity = () => null;
-  const staffBoard = (target, identity) => !!identity?.staff && target?.active()
-    && originKey(target.origin) === BLACK4_ORIGIN && target.store.getChannel().id === BLACK4_ROADMAP
-    && writable(target.session, target.session.channels.get?.(BLACK4_ROADMAP));
+  const staffBoard = (target, identity) => {
+    if (!identity?.staff || !target?.active() || originKey(target.origin) !== BLACK4_ORIGIN) return false;
+    try {
+      return target.store.getChannel().id === BLACK4_ROADMAP
+        && writable(target.session, target.session.channels.get?.(BLACK4_ROADMAP));
+    } catch { return false; }
+  };
   const hasEngagement = (bridge) => !!bridge?.supports?.("vote_product_roadmap_card");
+  const hasCustomerRoadmap = (bridge) => !!bridge?.supports?.("list_roadmap_items");
+  const canWriteCustomerRoadmap = (bridge) => !!bridge?.supports?.("save_roadmap_item");
 
-  // Shared published-board cache so MessageCard accessories, FeedbackForm duplicate
-  // detection, ProductBoard, and Staff demand counts stay synchronized cleanly.
+  // Business directory cache for resolving the active community -> businessId
+  // and powering Staff's cross-customer picker.
+  let businessCache = { generation: null, loadedAt: 0, list: [], byHost: new Map(), ready: false };
+  const businessListeners = new Set();
+  const subscribeBusinesses = (listener) => { businessListeners.add(listener); return () => businessListeners.delete(listener); };
+  const readBusinessCache = () => businessCache;
+  let businessInFlight = null;
+  const loadBusinesses = async (bridge, identity, { force = false } = {}) => {
+    if (!bridge || !identity || !bridge.supports?.("list_businesses")) return businessCache;
+    if (!force && businessCache.generation === identity.generation && businessCache.ready && Date.now() - businessCache.loadedAt < 60000) {
+      return businessCache;
+    }
+    if (!force && businessInFlight && businessInFlight.generation === identity.generation) return businessInFlight.promise;
+    const promise = bridge.call(identity, "list_businesses", {}).then((answer) => {
+      const list = [];
+      const byHost = new Map();
+      for (const row of answer?.businesses ?? []) {
+        if (typeof row?.businessId !== "string" || row.status === "retired") continue;
+        const name = typeof row.name === "string" && row.name.trim() ? row.name.trim() : row.businessId;
+        const host = hostOf(row.buzzCommunity?.communityId ?? row.buzzCommunity?.host);
+        const entry = { id: row.businessId, name, host };
+        list.push(entry);
+        if (host) byHost.set(host, byHost.has(host) ? null : entry);
+      }
+      for (const [host, entry] of byHost) if (!entry) byHost.delete(host);
+      list.sort((a, b) => a.name.localeCompare(b.name));
+      businessCache = { generation: identity.generation, loadedAt: Date.now(), list, byHost, ready: true };
+      for (const listener of [...businessListeners]) listener();
+      return businessCache;
+    }).catch(() => businessCache).finally(() => {
+      if (businessInFlight?.promise === promise) businessInFlight = null;
+    });
+    businessInFlight = { generation: identity.generation, promise };
+    return promise;
+  };
+  const businessForOrigin = (cache, origin) => {
+    const host = hostOf(origin);
+    if (host && cache?.byHost?.has(host)) return cache.byHost.get(host);
+    if (cache?.list?.length === 1 && originKey(origin) !== BLACK4_ORIGIN) return cache.list[0];
+    return null;
+  };
+
+  // Shared published-board cache so ProductBoard and Staff demand counts stay synchronized cleanly.
   let productCache = { generation: null, data: null, loadedAt: 0 };
   const productListeners = new Set();
   const subscribeProduct = (listener) => { productListeners.add(listener); return () => productListeners.delete(listener); };
@@ -2641,18 +3417,8 @@ export function apply(ctx) {
     return promise;
   };
 
-  // Live untriaged feedback count for staff dock badge & Feedback tab CountBadge.
-  let feedbackBadge = { generation: null, count: 0 };
-  const feedbackBadgeListeners = new Set();
-  const subscribeFeedbackBadge = (listener) => { feedbackBadgeListeners.add(listener); return () => feedbackBadgeListeners.delete(listener); };
-  const setFeedbackBadgeCount = (generation, count) => {
-    if (feedbackBadge.generation === generation && feedbackBadge.count === count) return;
-    feedbackBadge = { generation, count: Math.max(0, Number(count) || 0) };
-    for (const listener of [...feedbackBadgeListeners]) listener();
-  };
-
-  // Closed-loop shipped notifications via Buzz OS notifications when a followed or
-  // reported card moves into Done on a subsequent refresh.
+  // Closed-loop shipped notifications via Buzz OS notifications when a followed
+  // card moves into Done on a subsequent refresh.
   let shippedCategory = null;
   try {
     shippedCategory = notificationsService?.register?.({ id: "roadmap-shipped", label: "Black 4 Roadmap shipped" }) ?? null;
@@ -2678,7 +3444,7 @@ export function apply(ctx) {
           sourceKey: `roadmap-shipped:${item.id}`,
           title: "Shipped on Black 4 Roadmap",
           body: item.title,
-          target: { version: 1, kind: "plugin", pluginId: PLUGIN, pageId: "board" },
+          target: { version: 1, kind: "page", pluginId: PLUGIN, pageId: "board" },
         })).catch(() => {});
       } catch {}
     }
@@ -2711,206 +3477,6 @@ export function apply(ctx) {
   registerShortcut("col-later", "Move card to Later", { key: "3" }, () => boardCommands.moveSelected?.("later"), () => !!boardCommands.moveSelected);
   registerShortcut("col-done", "Move card to Done", { key: "4" }, () => boardCommands.moveSelected?.("done"), () => !!boardCommands.moveSelected);
   registerShortcut("close", "Close card inspector", { key: "Escape" }, () => boardCommands.closeInspector?.(), () => !!boardCommands.closeInspector);
-
-  function FeedbackForm({ bridge, identity, close, initial = { title: "", details: "" }, onSubmitted }) {
-    const engagement = hasEngagement(bridge);
-    const [title, setTitle] = useState(initial.title ?? "");
-    const [details, setDetails] = useState(initial.details ?? "");
-    const [kind, setKind] = useState(initial.kind ?? "feature");
-    const [impact, setImpact] = useState(initial.impact ?? "annoying");
-    const [linkedCard, setLinkedCard] = useState(initial.card ?? null);
-    const [votingId, setVotingId] = useState(null);
-    const [sending, setSending] = useState(false);
-    const [error, setError] = useState("");
-    const [sent, setSent] = useState(null);
-    const request = React.useRef(null);
-    const busy = React.useRef(false);
-    const cached = useSyncExternalStore(subscribeProduct, readProductCache, readProductCache);
-
-    useEffect(() => {
-      if (!identity) return;
-      void loadProductBoard(bridge, identity).catch(() => {});
-    }, [bridge, identity]);
-
-    const publishedCards = cached.generation === identity?.generation ? (cached.data?.cards ?? []) : [];
-    const similar = !linkedCard ? findSimilarCards(publishedCards, title, details, 3) : [];
-
-    async function voteCard(card) {
-      if (!engagement || votingId) return;
-      const nextVoted = !card.upvoted;
-      setVotingId(card.id);
-      setError("");
-      try {
-        const res = await bridge.call(identity, "vote_product_roadmap_card", { cardId: card.id, voted: nextVoted });
-        patchCachedVote(identity.generation, card.id, res.voted, res.upvotes);
-      } catch (reason) {
-        setError(errorText(reason));
-      } finally {
-        setVotingId(null);
-      }
-    }
-
-    async function send(event) {
-      event.preventDefault();
-      if (busy.current || sent) return;
-      const fields = { title: cleanTitle(title), details: cleanDetails(details) };
-      if (!fields.title || !fields.details) { setError("Enter a title and describe the issue."); return; }
-      busy.current = true;
-      setSending(true);
-      setError("");
-      request.current ??= {
-        id: crypto.randomUUID(),
-        ...fields,
-        ...(engagement ? { kind, impact, ...(linkedCard ? { cardId: linkedCard.id } : {}) } : {}),
-      };
-      try {
-        const receipt = await bridge.call(identity, "submit_product_feedback", request.current);
-        if (linkedCard && engagement) {
-          const updated = publishedCards.find((c) => c.id === linkedCard.id);
-          if (updated && !updated.upvoted) {
-            patchCachedVote(identity.generation, linkedCard.id, true, (updated.upvotes ?? 0) + 1);
-          }
-        }
-        setSent(receipt);
-        onSubmitted?.(receipt);
-      } catch (reason) { setError(errorText(reason)); }
-      finally { busy.current = false; setSending(false); }
-    }
-
-    const locked = !!request.current;
-    return h(Dialog, { title: "Send to Black 4", close: () => { if (!busy.current) close(); } },
-      sent ? h(ui.Stack, { gap: 4 },
-        h("p", { role: "status" }, "Black 4 received your feedback."),
-        ui.Caption(`Report ${sent.id}`),
-        engagement && ui.Note("Track its progress anytime under Black 4 Roadmap → My reports."),
-        h(ui.Actions, null,
-          h(ui.Button, { variant: "prominent", onClick: () => { close(); void openBoard(); } }, "Open Black 4 Roadmap"),
-          h(ui.Button, { variant: "outline", onClick: close }, "Done")))
-        : h(ui.Stack, { as: "form", gap: 4, onSubmit: send },
-          ui.Note("Black 4 staff will receive only the title, details, and tags shown here. Private chats and credentials are never included."),
-          engagement && h(ui.Stack, { gap: 2 },
-            h(ui.Tabs, {
-              variant: "segmented", label: "Feedback category", value: kind,
-              items: FEEDBACK_KINDS.map((item) => ({ value: item.id, label: item.label })),
-              onChange: (next) => { if (!locked) setKind(next); },
-            }),
-            h(ui.Tabs, {
-              variant: "segmented", label: "Impact", value: impact,
-              items: FEEDBACK_IMPACTS.map((item) => ({ value: item.id, label: item.label })),
-              onChange: (next) => { if (!locked) setImpact(next); },
-            })),
-          linkedCard && h(ui.Notice, { title: `Adding context to: ${linkedCard.title}` },
-            h(ui.Actions, null,
-              h(ui.Badge, { tone: linkedCard.column === "done" ? "success" : "neutral" }, columnName(linkedCard.column)),
-              !locked && h(ui.Button, { size: "sm", variant: "outline", onClick: () => setLinkedCard(null) }, "Detach"))),
-          h(ui.Input, { "aria-label": "Title", placeholder: "Short summary of the bug or request", value: title, maxLength: 160,
-            disabled: locked, onChange: (event) => setTitle(event.target.value), autoFocus: true }),
-          h(ui.TextField, { label: "What happened?", value: details, maxLength: 1600, rows: 4,
-            placeholder: "Expected vs. observed behavior (no credentials or private links)",
-            disabled: locked, onChange: setDetails }),
-          similar.length > 0 && h(ui.Stack, { gap: 2 },
-            h(ui.SectionTitle, { title: "Already on Black 4's roadmap?", subtitle: "Upvote an existing item or attach your details instead of filing a duplicate." }),
-            h(ui.Group, null, ...similar.map((card) => h(ui.Row, {
-              key: card.id,
-              title: card.title,
-              description: `${columnName(card.column)}${card.upvotes ? ` · ${card.upvotes} ${card.upvotes === 1 ? "supporter" : "supporters"}` : ""}`,
-              trailing: h(ui.Actions, null,
-                engagement && h(ui.Button, {
-                  size: "sm",
-                  variant: card.upvoted ? "prominent" : "outline",
-                  loading: votingId === card.id,
-                  onClick: () => voteCard(card),
-                }, card.upvoted ? `Following · ${card.upvotes}` : `+1${card.upvotes ? ` · ${card.upvotes}` : ""}`),
-                engagement && !locked && h(ui.Button, {
-                  size: "sm", variant: "subtle", onClick: () => setLinkedCard(card),
-                }, "Attach details")),
-            })))),
-          error && ui.ErrorLine(error),
-          h(ui.Actions, null, h(ui.Button, { variant: "prominent", type: "submit", loading: sending },
-            request.current && error ? "Retry send" : linkedCard ? "Send & attach to card" : "Send to Black 4"),
-          h(ui.Button, { onClick: close, disabled: sending }, "Close"))));
-  }
-
-  function FeedbackFromMessage({ message, close }) {
-    const bridge = useSyncExternalStore(observeBridge, connection, connection);
-    const identity = useSyncExternalStore(bridge?.subscribe ?? idleSubscribe, bridge?.snapshot ?? noIdentity, noIdentity);
-    const draft = parseFeedbackDraft(message.content);
-    const initial = draft ? { title: draft.title, details: draft.details, kind: draft.kind, impact: draft.impact } : undefined;
-    return identity ? h(FeedbackForm, { key: identity.generation, bridge, identity, close, initial })
-      : h(Dialog, { title: "Send to Black 4", close }, ui.Note("Sign in to Black 4 to send feedback."),
-        bridge && h(bridge.SignInPrompt));
-  }
-
-  function FeedbackDraftCard({ message }) {
-    const draft = parseFeedbackDraft(message?.content);
-    const bridge = useSyncExternalStore(observeBridge, connection, connection);
-    const identity = useSyncExternalStore(bridge?.subscribe ?? idleSubscribe, bridge?.snapshot ?? noIdentity, noIdentity);
-    const cached = useSyncExternalStore(subscribeProduct, readProductCache, readProductCache);
-    const [open, setOpen] = useState(false);
-    const [voting, setVoting] = useState(false);
-    const [error, setError] = useState("");
-    const [submittedId, setSubmittedId] = useState(null);
-
-    useEffect(() => {
-      if (!draft || !bridge || !identity) return;
-      void loadProductBoard(bridge, identity).catch(() => {});
-    }, [bridge, identity, Boolean(draft)]);
-
-    if (!draft || !bridge) return null;
-    const engagement = hasEngagement(bridge);
-    const publishedCards = identity && cached.generation === identity.generation ? (cached.data?.cards ?? []) : [];
-    const match = findSimilarCards(publishedCards, draft.title, draft.details, 1)[0] ?? null;
-
-    async function quickVote() {
-      if (!match || !identity || !engagement || voting) return;
-      setVoting(true);
-      setError("");
-      try {
-        const res = await bridge.call(identity, "vote_product_roadmap_card", { cardId: match.id, voted: !match.upvoted });
-        patchCachedVote(identity.generation, match.id, res.voted, res.upvotes);
-      } catch (reason) {
-        setError(errorText(reason));
-      } finally {
-        setVoting(false);
-      }
-    }
-
-    const subtitle = submittedId
-      ? `Sent to Black 4 · Report ${submittedId.slice(0, 8)}`
-      : match
-        ? `Already on roadmap · ${columnName(match.column)}${match.upvotes ? ` · ${match.upvotes} ${match.upvotes === 1 ? "supporter" : "supporters"}` : ""}`
-        : `${kindLabel(draft.kind)} · ${impactLabel(draft.impact)} · ${previewText(draft.details)}`;
-
-    return h(React.Fragment, null,
-      h(ui.MessageCard, { label: "Black 4 feedback draft" },
-        identity
-          ? h(ui.MessageRow, {
-              title: draft.title,
-              subtitle,
-              actions: [
-                match && engagement && h(ui.Button, {
-                  key: "vote", size: "sm", variant: match.upvoted ? "subtle" : "outline", loading: voting, onClick: quickVote,
-                }, match.upvoted ? "Following" : "+1 existing"),
-                h(ui.Button, {
-                  key: "send", size: "sm", variant: submittedId ? "outline" : "prominent",
-                  onClick: () => setOpen(true),
-                }, submittedId ? "Send again" : "Review & send to Black 4"),
-              ].filter(Boolean),
-            })
-          : h(ui.MessageRow, {
-              title: draft.title,
-              subtitle: "Sign in to Black 4 to review and send this feedback.",
-              actions: h(bridge.SignInPrompt),
-            }),
-        error && ui.ErrorLine(error)),
-      open && identity && h(FeedbackForm, {
-        key: `${identity.generation}:${match?.id ?? ""}`,
-        bridge, identity,
-        initial: { title: draft.title, details: draft.details, kind: draft.kind, impact: draft.impact, card: match ?? undefined },
-        onSubmitted: (receipt) => setSubmittedId(receipt.id),
-        close: () => setOpen(false),
-      }));
-  }
 
   function cardMeta(card, session, demandCount = 0) {
     const items = [];
@@ -2948,8 +3514,8 @@ export function apply(ctx) {
   }
 
   function CardInspector({
-    card, target, roadmapName, canWrite, step, onBack, onClose, refresh, onFeedback,
-    demandCount = 0, publishedState = null, linkedReports = [], onVote, voting = false,
+    card, target, roadmapName, canWrite, step, onBack, onClose, refresh,
+    demandCount = 0, publishedState = null, onVote, voting = false,
   }) {
     const [section, setSection] = useState("overview");
     const [editing, setEditing] = useState(false);
@@ -3077,7 +3643,7 @@ export function apply(ctx) {
             await target.open(destination);
           }),
         }, card.work ? "Open work chat" : "Start work chat"))
-      : (onFeedback || onVote)
+      : onVote
         ? h(ui.DecisionBar, {
             status: ui.Caption(
               card.upvotes > 0
@@ -3085,11 +3651,10 @@ export function apply(ctx) {
                 : "Published Black 4 roadmap",
             ),
           },
-          onVote && h(ui.TonePill, {
+          h(ui.TonePill, {
             key: "vote", tone: "cyan", size: "md", active: !!card.upvoted, loading: voting,
             onClick: () => onVote(card),
-          }, card.upvoted ? `Following · ${card.upvotes ?? 1}` : `+1 · Follow${card.upvotes ? ` (${card.upvotes})` : ""}`),
-          onFeedback && h(ui.Button, { key: "feedback", size: "sm", variant: "prominent", onClick: () => onFeedback(card) }, "Add context"))
+          }, card.upvoted ? `Following · ${card.upvotes ?? 1}` : `+1 · Follow${card.upvotes ? ` (${card.upvotes})` : ""}`))
         : null;
 
     if (section === "work" && canEmbedThread) {
@@ -3107,7 +3672,6 @@ export function apply(ctx) {
 
     const demandPills = [
       totalRequests > 0 && h(ui.TonePill, { key: "req", tone: "cyan" }, `+${totalRequests} ${totalRequests === 1 ? "customer request" : "customer requests"}`),
-      linkedReports.length > 0 && h(ui.TonePill, { key: "rep", tone: "magenta" }, `${linkedReports.length} linked ${linkedReports.length === 1 ? "report" : "reports"}`),
       publishedState === "published" && h(ui.TonePill, { key: "pub", tone: "teal" }, "Published to customers"),
       publishedState === "draft" && h(ui.TonePill, { key: "draft", tone: "amber" }, "Draft · Not published"),
       card.shippedAt && h(ui.TonePill, { key: "ship", tone: "teal" }, `Shipped ${formatShortDate(card.shippedAt)}`),
@@ -3148,15 +3712,7 @@ export function apply(ctx) {
               trailing: card.work && canEmbedThread
                 ? h(ui.Button, { size: "sm", variant: "subtle", onClick: () => setSection("work") }, "View chat")
                 : null,
-            }))),
-        linkedReports.length > 0 && h(ui.ContextBox, {
-          label: "Linked customer feedback", trailing: linkedReports.length, inset: false, padded: false,
-        }, h(ui.Group, null, ...linkedReports.map((item) => h(ui.Row, {
-          key: item.id,
-          title: item.title,
-          description: previewText(item.details),
-          trailing: h(ui.TonePill, { tone: impactTone(item.impact) }, `${kindLabel(item.kind)} · ${impactLabel(item.impact)}`),
-        }))))));
+            })))));
 
     return h(ui.Subview, { header, footer: workFooter }, subbar, overviewBody);
   }
@@ -3351,281 +3907,6 @@ export function apply(ctx) {
     return h(ui.BoardWorkspace, { label, board, detail, showing: !!detail });
   }
 
-  function LinkCardDialog({ cards, report, onLink, close }) {
-    const [query, setQuery] = useState("");
-    const [linkingId, setLinkingId] = useState(null);
-    const [error, setError] = useState("");
-    const allCards = cards ?? [];
-    const matches = query.trim()
-      ? searchCards(allCards, query).slice(0, 12)
-      : (() => {
-          const suggested = report ? findSimilarCards(allCards, report.title, report.details, 5) : [];
-          const seen = new Set(suggested.map((card) => card.id));
-          return [...suggested, ...allCards.filter((card) => !seen.has(card.id))].slice(0, 12);
-        })();
-
-    async function pick(card) {
-      if (linkingId) return;
-      setLinkingId(card.id);
-      setError("");
-      try {
-        await onLink(card);
-        close();
-      } catch (reason) {
-        setError(errorText(reason));
-      } finally {
-        setLinkingId(null);
-      }
-    }
-
-    return h(Dialog, { title: "Link report to existing card", close: () => { if (!linkingId) close(); } },
-      h(ui.Stack, { gap: 4 },
-        ui.Note("Links this customer report to the chosen card, increments its demand count, and keeps the customer updated in My reports."),
-        h(ui.SearchField, { label: "Search roadmap cards", placeholder: "Search cards…", value: query, onChange: setQuery, width: "100%" }),
-        matches.length > 0
-          ? h(ui.Group, null, ...matches.map((card) => h(ui.Row, {
-              key: card.id,
-              title: card.title,
-              description: `${columnName(card.column)}${card.details ? ` · ${previewText(card.details).slice(0, 90)}` : ""}`,
-              trailing: h(ui.Button, {
-                size: "sm", variant: "prominent", loading: linkingId === card.id, disabled: !!linkingId && linkingId !== card.id,
-                onClick: () => pick(card),
-              }, "Link"),
-            })))
-          : h(ui.EmptyState, { glyph: "route", title: "No matching cards", description: "Try a shorter keyword or clear the search.", frame: "none" }),
-        error && ui.ErrorLine(error),
-        h(ui.Actions, null, h(ui.Button, { variant: "outline", disabled: !!linkingId, onClick: close }, "Cancel"))));
-  }
-
-  function StaffFeedbackWorkspace({ bridge, identity, target, cards, onAdded }) {
-    const engagement = hasEngagement(bridge);
-    const [data, setData] = useState(null);
-    const [error, setError] = useState("");
-    const [selected, setSelected] = useState(null);
-    const [adding, setAdding] = useState(false);
-    const [linking, setLinking] = useState(false);
-    const [dismissing, setDismissing] = useState(false);
-    const alive = React.useRef(true);
-    const refresh = React.useCallback(async () => {
-      try {
-        const inbox = await bridge.call(identity, "read_product_feedback");
-        if (alive.current) {
-          setData(inbox);
-          setError("");
-          setFeedbackBadgeCount(identity.generation, inbox.totalUntriaged ?? inbox.reports?.length ?? 0);
-        }
-      } catch (reason) {
-        if (alive.current) setError(errorText(reason));
-      }
-    }, [bridge, identity]);
-    useEffect(() => { alive.current = true; void refresh(); return () => { alive.current = false; }; }, [refresh]);
-
-    const reports = data?.reports ?? [];
-    const activeId = selected && reports.some((item) => item.id === selected) ? selected : reports[0]?.id ?? null;
-    const report = reports.find((item) => item.id === activeId);
-
-    async function dismiss() {
-      if (!report) return;
-      setDismissing(true);
-      try {
-        await bridge.call(identity, "triage_product_feedback", { id: report.id, outcome: "dismissed" });
-        setSelected(null);
-        await refresh();
-      } catch (reason) { setError(errorText(reason)); }
-      finally { setDismissing(false); }
-    }
-
-    let list;
-    if (error && !data) list = h(ui.Failure, { message: error, retry: refresh });
-    else if (!data) list = h(ui.Skeleton, { layout: "list" });
-    else if (!reports.length) list = h(ui.EmptyState, {
-      glyph: "inbox", title: "No customer reports",
-      description: "Reports customers send from their Buzz communities will appear here for triage.",
-      frame: "none",
-    });
-    else list = h(ui.Stack, { gap: 4 },
-      h(ui.ListGroup, { label: "Customer reports", count: data.totalUntriaged ?? reports.length, spaced: true },
-        ...reports.map((item) => h(ui.BoardCard, {
-          key: item.id,
-          eyebrow: [
-            h(ui.TonePill, { key: "tag", tone: impactTone(item.impact) }, `${kindLabel(item.kind)} · ${impactLabel(item.impact)}`),
-            item.receivedAt ? ui.Caption(formatShortDate(item.receivedAt)) : null,
-          ].filter(Boolean),
-          title: item.title,
-          summary: previewText(item.details),
-          meta: [
-            item.reporter && h(ui.TonePill, { key: "who", tone: "neutral" }, item.reporter),
-            item.linkedCardId && h(ui.TonePill, { key: "att", tone: "teal" }, "Attached"),
-          ].filter(Boolean),
-          selected: item.id === activeId,
-          onOpen: () => setSelected(item.id),
-        }))),
-      data.more && ui.Note("More reports will appear as you triage these."));
-
-    const detail = (narrow) => report
-      ? h(ui.Subview, {
-          header: h(ui.PanelHeader, {
-            title: "Customer report",
-            lead: h(ui.TonePill, { tone: impactTone(report.impact), dot: true }, `${kindLabel(report.kind)} · ${impactLabel(report.impact)}`),
-            navigation: narrow && selected ? h(ui.IconButton, { label: "Back to reports", glyph: "back", large: true, onClick: () => setSelected(null) }) : null,
-            actions: [h(ui.IconButton, { key: "refresh", label: "Refresh feedback", glyph: "refresh", onClick: refresh })],
-          }),
-          footer: h(ui.DecisionBar, {
-            status: error ? ui.Line(error, { role: "alert", danger: true }) : ui.Caption(`Reported by ${report.reporter}`),
-          },
-          h(ui.Button, { key: "add", size: "sm", variant: "prominent", disabled: dismissing, onClick: () => setAdding(true) }, "Add to roadmap"),
-          engagement && h(ui.Button, { key: "link", size: "sm", variant: "outline", disabled: dismissing, onClick: () => setLinking(true) }, "Link to existing card"),
-          report.state === "new" && h(ui.Button, { key: "dismiss", size: "sm", variant: "subtle", loading: dismissing, onClick: dismiss }, "Dismiss")),
-        },
-        h(ui.PanelBody, null,
-          h(ui.Stack, { gap: 4 },
-            ui.Title(report.title),
-            h(ui.ChipRow, null,
-              h(ui.TonePill, { tone: impactTone(report.impact) }, `${kindLabel(report.kind)} · ${impactLabel(report.impact)}`),
-              h(ui.TonePill, { tone: "neutral" }, report.reporter),
-              report.receivedAt && h(ui.TonePill, { tone: "neutral" }, formatShortDate(report.receivedAt)),
-              report.linkedCardId && h(ui.TonePill, { tone: "teal" }, "Customer attached to card")),
-            h(ui.ContextBox, { label: "Report details" },
-              h(CardMarkdown, { content: report.details, session: target?.session })))))
-      : h(ui.EmptyState, { glyph: "inbox", title: reports.length ? "Choose a report" : "Inbox clear", frame: "none" });
-
-    return h(React.Fragment, null,
-      h(ui.Split, { key: "split", label: "Customer feedback", list, detail, showing: !!selected }),
-      linking && report && h(LinkCardDialog, {
-        key: "link-dialog",
-        cards: cards ?? [],
-        report,
-        close: () => setLinking(false),
-        onLink: async (pickedCard) => {
-          if (!staffBoard(target, identity)) throw new Error("Open the Black 4 roadmap again.");
-          await bridge.call(identity, "triage_product_feedback", {
-            id: report.id, outcome: "linked", rawCardId: pickedCard.id,
-          });
-          setSelected(null);
-          await refresh();
-          await onAdded?.();
-        },
-      }),
-      adding && report && h(CardForm, {
-        key: "add-form",
-        title: "Add feedback to roadmap", initial: { title: report.title, details: report.details },
-        note: "Edit the title and context customers can see when the board is published.",
-        submitLabel: "Add card", close: () => setAdding(false),
-        save: async (fields) => {
-          if (!staffBoard(target, identity)) throw new Error("Open the Black 4 roadmap again.");
-          const held = await bridge.call(identity, "triage_product_feedback", { id: report.id, outcome: "adding" });
-          if (held.outcome === "added") return;
-          const created = await target.store.add({ ...fields, feedbackId: report.id });
-          await bridge.call(identity, "triage_product_feedback", {
-            id: report.id, outcome: "added",
-            ...(engagement && created?.id ? { rawCardId: created.id } : {}),
-          });
-        },
-        onDone: async () => { setAdding(false); setSelected(null); await refresh(); await onAdded?.(); },
-      }));
-  }
-
-  function MyReportsWorkspace({ bridge, identity, onOpenCard, onNewFeedback }) {
-    const [data, setData] = useState(null);
-    const [error, setError] = useState("");
-    const [selected, setSelected] = useState(null);
-    const alive = React.useRef(true);
-    const refresh = React.useCallback(async () => {
-      if (!identity) return;
-      try {
-        const res = await bridge.call(identity, "read_my_product_feedback");
-        if (alive.current) {
-          setData(res);
-          setError("");
-          const shippedCards = (res.reports ?? []).map((r) => r.card).filter((c) => c && c.column === "done");
-          notifyShippedItems(identity.generation, shippedCards);
-        }
-      } catch (reason) {
-        if (alive.current) setError(errorText(reason));
-      }
-    }, [bridge, identity]);
-    useEffect(() => { alive.current = true; void refresh(); return () => { alive.current = false; }; }, [refresh]);
-
-    const reports = data?.reports ?? [];
-    const activeId = selected && reports.some((item) => item.id === selected) ? selected : reports[0]?.id ?? null;
-    const report = reports.find((item) => item.id === activeId);
-
-    const stateLabel = (item) => {
-      if (item.state === "shipped") return "Shipped";
-      if (item.state === "on_roadmap") return item.card ? `On roadmap · ${columnName(item.card.column)}` : "On roadmap";
-      if (item.state === "dismissed") return "Closed";
-      return "Sent";
-    };
-
-    const stateTone = (item) => {
-      if (item.state === "shipped") return "teal";
-      if (item.state === "on_roadmap" && item.card) return columnTone(item.card.column);
-      if (item.state === "on_roadmap") return "cyan";
-      return "neutral";
-    };
-
-    let list;
-    if (error && !data) list = h(ui.Failure, { message: error, retry: refresh });
-    else if (!data) list = h(ui.Skeleton, { layout: "list" });
-    else if (!reports.length) list = h(ui.EmptyState, {
-      glyph: "inbox", title: "No reports sent yet",
-      description: "Send a bug or feature request from here or from any message in Buzz to track it as Black 4 builds and ships it.",
-      action: onNewFeedback && h(ui.Button, { variant: "prominent", onClick: onNewFeedback }, "Send to Black 4"),
-      frame: "none",
-    });
-    else list = h(ui.ListGroup, { label: "Your reports", count: reports.length, spaced: true },
-      ...reports.map((item) => h(ui.BoardCard, {
-        key: item.id,
-        eyebrow: [
-          h(ui.TonePill, { key: "st", tone: stateTone(item), dot: true }, stateLabel(item)),
-          item.receivedAt ? ui.Caption(formatShortDate(item.receivedAt)) : null,
-        ].filter(Boolean),
-        title: item.title,
-        summary: previewText(item.details),
-        meta: [
-          item.kind && h(ui.TonePill, { key: "k", tone: "neutral" }, kindLabel(item.kind)),
-          item.impact && h(ui.TonePill, { key: "i", tone: impactTone(item.impact) }, impactLabel(item.impact)),
-        ].filter(Boolean),
-        selected: item.id === activeId,
-        onOpen: () => setSelected(item.id),
-      })));
-
-    const detail = (narrow) => report
-      ? h(ui.Subview, {
-          header: h(ui.PanelHeader, {
-            title: stateLabel(report),
-            lead: h(ui.TonePill, { tone: stateTone(report), dot: true }, stateLabel(report)),
-            navigation: narrow && selected ? h(ui.IconButton, { label: "Back to reports", glyph: "back", large: true, onClick: () => setSelected(null) }) : null,
-            actions: [h(ui.IconButton, { key: "refresh", label: "Refresh my reports", glyph: "refresh", onClick: refresh })],
-          }),
-          footer: report.card && onOpenCard
-            ? h(ui.DecisionBar, {
-                status: ui.Caption(report.card.shippedAt ? `Shipped ${formatShortDate(report.card.shippedAt)}` : `Stage: ${columnName(report.card.column)}`),
-              }, h(ui.Button, { size: "sm", variant: "prominent", onClick: () => onOpenCard(report.card.id) }, "Open on roadmap"))
-            : null,
-        },
-        h(ui.PanelBody, null,
-          h(ui.Stack, { gap: 4 },
-            ui.Title(report.title),
-            h(ui.ChipRow, null,
-              h(ui.TonePill, { tone: stateTone(report), dot: true }, stateLabel(report)),
-              h(ui.TonePill, { tone: "neutral" }, kindLabel(report.kind)),
-              h(ui.TonePill, { tone: impactTone(report.impact) }, impactLabel(report.impact)),
-              report.receivedAt && h(ui.TonePill, { tone: "neutral" }, formatShortDate(report.receivedAt))),
-            h(ui.ContextBox, { label: "Submitted details" },
-              h(CardMarkdown, { content: report.details })),
-            report.card && h(ui.ContextBox, { label: "Linked roadmap item", inset: false, padded: false },
-              h(ui.Group, null,
-                h(ui.Row, {
-                  title: report.card.title,
-                  description: `Tracked in ${columnName(report.card.column)}${report.card.shippedAt ? ` · Shipped ${formatShortDate(report.card.shippedAt)}` : ""}`,
-                  trailing: onOpenCard && h(ui.Button, { size: "sm", variant: "subtle", onClick: () => onOpenCard(report.card.id) }, "View card →"),
-                }))))))
-      : h(ui.EmptyState, { glyph: "inbox", title: reports.length ? "Choose a report" : "No reports yet", frame: "none" });
-
-    return h(ui.Split, { label: "My reports", list, detail, showing: !!selected });
-  }
-
   function ShippedWorkspace({ cards, selected, onSelect, detail }) {
     const done = [...cards]
       .filter((card) => card.column === "done")
@@ -3659,6 +3940,919 @@ export function apply(ctx) {
     });
   }
 
+  function useCommunityRoster({ target, targetBusiness = null, businesses = [] }) {
+    const [, setTick] = useState(0);
+    const reader = getCommunityReader();
+    const collected = collectCommunityRoster({ target, communityReader: reader, targetBusiness, businesses });
+    const sessionKey = collected.sessions.length;
+
+    useEffect(() => {
+      for (const [session, missing] of collected.missingBySession) {
+        if (!missing.length || typeof session.profiles?.ensure !== "function") continue;
+        let seen = ensuredProfileKeys.get(session);
+        if (!seen) { seen = new Set(); ensuredProfileKeys.set(session, seen); }
+        const fresh = missing.filter((key) => !seen.has(key));
+        if (!fresh.length) continue;
+        for (const key of fresh) seen.add(key);
+        try { Promise.resolve(session.profiles.ensure(fresh)).catch(() => {}); } catch {}
+      }
+      const offs = [];
+      const bump = () => setTick((n) => n + 1);
+      if (typeof reader?.subscribe === "function") {
+        try { const off = reader.subscribe(bump); if (typeof off === "function") offs.push(off); } catch {}
+      }
+      for (const session of collected.sessions) {
+        if (typeof session.profiles?.subscribe === "function") {
+          try { const off = session.profiles.subscribe(bump); if (typeof off === "function") offs.push(off); } catch {}
+        }
+      }
+      return () => { for (const off of offs) { try { off(); } catch {} } };
+    }, [target, targetBusiness?.id, targetBusiness?.host, reader, sessionKey]);
+
+    return collected;
+  }
+
+  function CustomerItemForm({
+    title: heading, bridge, identity, businesses, defaultBusinessId, initial, target, onSaved, close, note, submitLabel = "Save ticket",
+  }) {
+    const isStaff = !!identity?.staff;
+    const isEdit = !!initial?.id;
+    const [businessId, setBusinessId] = useState(initial?.businessId || defaultBusinessId || businesses?.[0]?.id || "");
+    const [title, setTitle] = useState(initial?.title ?? "");
+    const [details, setDetails] = useState(initial?.details ?? "");
+    const [stage, setStage] = useState(initial?.stage ?? "later");
+    const [kind, setKind] = useState(initial?.kind ?? "task");
+    const [waitingOn, setWaitingOn] = useState(initial?.waitingOn ?? "black4");
+    const [ownerPubkey, setOwnerPubkey] = useState(initial?.ownerPubkey ?? "");
+    const [ownerName, setOwnerName] = useState(initial?.ownerName ?? "");
+    const [agentPubkey, setAgentPubkey] = useState(initial?.agentPubkey ?? "");
+    const [agentName, setAgentName] = useState(initial?.agentName ?? "");
+    const [workstream, setWorkstream] = useState(initial?.workstream ?? "");
+    const [visibility, setVisibility] = useState(initial?.visibility ?? "shared");
+    const [decisionOutcome, setDecisionOutcome] = useState(initial?.decisionOutcome ?? "");
+    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState("");
+    const inFlight = React.useRef(false);
+
+    const activeBiz = businesses?.find((b) => b.id === businessId) ?? null;
+    const customerLabel = activeBiz?.name || "Customer";
+    const rosterState = useCommunityRoster({ target, targetBusiness: activeBiz, businesses });
+    const ownerSelect = buildAssigneeOptions(rosterState.humans, ownerPubkey, ownerName, { emptyLabel: "No human owner", fallbackPrefix: "Buzz user" });
+    const agentGone = !!agentPubkey && (
+      rosterState.archivedKeys.has(agentPubkey.toLowerCase())
+      || (rosterState.hasBusinessSession && !rosterState.missingKeys.has(agentPubkey.toLowerCase()) && !rosterState.activeAgentKeys.has(agentPubkey.toLowerCase()))
+    );
+    const agentSelect = buildAssigneeOptions(rosterState.agents, agentPubkey, agentName, {
+      emptyLabel: "No agent", fallbackPrefix: "Agent", dropMissing: agentGone,
+    });
+    const effectiveAgentPubkey = agentGone ? "" : agentPubkey;
+    const effectiveAgentName = agentGone ? "" : agentName;
+
+    async function submit(event) {
+      event.preventDefault();
+      if (inFlight.current) return;
+      const trimmedTitle = cleanTitle(title);
+      if (!businessId) { setError("Choose a business for this roadmap ticket."); return; }
+      if (!trimmedTitle) { setError("Enter a title."); return; }
+      inFlight.current = true;
+      setSaving(true);
+      setError("");
+      try {
+        const payload = {
+          businessId,
+          ...(isEdit ? { id: initial.id } : {}),
+          title: trimmedTitle,
+          details: cleanItemDetails(details),
+          stage,
+          kind,
+          waitingOn: stage === "done" ? "none" : waitingOn,
+          ownerName: ownerName.trim().slice(0, 120),
+          ...(ownerPubkey || initial?.ownerPubkey ? { ownerPubkey } : {}),
+          ...(effectiveAgentPubkey || initial?.agentPubkey || effectiveAgentName.trim() || initial?.agentName
+            ? { agentPubkey: effectiveAgentPubkey, agentName: effectiveAgentName.trim().slice(0, 120) }
+            : {}),
+          workstream: workstream.trim().slice(0, 80),
+          ...(isStaff ? { visibility } : {}),
+          ...(kind === "decision" || stage === "done" || decisionOutcome.trim()
+            ? { decisionOutcome: decisionOutcome.trim().slice(0, 1000) }
+            : {}),
+          ...(!isEdit && initial?.sourceUrl ? { sourceUrl: initial.sourceUrl } : {}),
+        };
+        const res = await bridge.call(identity, "save_roadmap_item", payload);
+        await onSaved(res?.item ?? res);
+      } catch (reason) {
+        setError(errorText(reason));
+      } finally {
+        inFlight.current = false;
+        setSaving(false);
+      }
+    }
+
+    return h(Dialog, { title: heading, close: () => { if (!inFlight.current) close(); } },
+      h(ui.Stack, { as: "form", gap: 4, onSubmit: submit },
+        note && ui.Note(note),
+        !isEdit && !defaultBusinessId && businesses?.length > 1 && h(ui.Pill, {
+          label: "Customer",
+          value: businessId,
+          options: businesses.map((b) => ({ id: b.id, label: b.name })),
+          onChange: setBusinessId,
+          disabled: saving,
+          placeholder: "Choose business",
+        }),
+        h(ui.Input, {
+          "aria-label": "Title", placeholder: "Short summary of the decision, blocker, or request",
+          value: title, maxLength: 160, autoFocus: true, disabled: saving,
+          onChange: (event) => setTitle(event.target.value),
+        }),
+        h(ui.TextField, {
+          label: "Details", optional: true, rows: 4, maxLength: 4000,
+          placeholder: "Context, next steps, or links…",
+          value: details, disabled: saving, onChange: setDetails,
+        }),
+        h(ui.Tabs, {
+          variant: "segmented", label: "Stage", value: stage,
+          items: COLUMNS.map(({ id, label, tone }) => ({ value: id, label, tone })),
+          onChange: setStage,
+        }),
+        h(ui.Actions, null,
+          h(ui.Pill, {
+            label: "Type", value: kind,
+            options: ITEM_KINDS.map((k) => ({ id: k.id, label: k.label })),
+            onChange: setKind, disabled: saving,
+          }),
+          stage !== "done" && h(ui.Pill, {
+            label: "Waiting on", value: waitingOn,
+            options: [
+              { id: "black4", label: "Waiting on Black 4" },
+              { id: "customer", label: `Waiting on ${customerLabel}` },
+              { id: "none", label: "Not waiting" },
+            ],
+            onChange: setWaitingOn, disabled: saving,
+          }),
+          isStaff && h(ui.Pill, {
+            label: "Visibility", value: visibility,
+            options: VISIBILITY_OPTIONS,
+            onChange: setVisibility, disabled: saving,
+          })),
+        h(ui.Actions, null,
+          h(ui.Pill, {
+            label: "Human owner",
+            value: ownerSelect.value,
+            options: ownerSelect.options,
+            disabled: saving,
+            placeholder: "No human owner",
+            onChange: (nextId) => {
+              const resolved = ownerSelect.resolve(nextId);
+              setOwnerPubkey(resolved.pubkey);
+              setOwnerName(resolved.name);
+            },
+          }),
+          h(ui.Pill, {
+            label: "Agent",
+            value: agentSelect.value,
+            options: agentSelect.options,
+            disabled: saving,
+            placeholder: "No agent",
+            onChange: (nextId) => {
+              const resolved = agentSelect.resolve(nextId);
+              setAgentPubkey(resolved.pubkey);
+              setAgentName(resolved.name);
+            },
+          }),
+          h(ui.Input, {
+            "aria-label": "Workstream", placeholder: "Area e.g. CRM, Sales (optional)", value: workstream, maxLength: 80,
+            width: "12rem", disabled: saving, onChange: (event) => setWorkstream(event.target.value),
+          })),
+        (kind === "decision" || stage === "done") && h(ui.TextField, {
+          label: "Decision outcome", optional: true, rows: 2, maxLength: 1000,
+          placeholder: "What was decided or resolved…",
+          value: decisionOutcome, disabled: saving, onChange: setDecisionOutcome,
+        }),
+        error && ui.ErrorLine(error),
+        h(ui.Actions, null,
+          h(ui.Button, { variant: "prominent", type: "submit", loading: saving }, submitLabel),
+          h(ui.Button, { variant: "outline", disabled: saving, onClick: close }, "Cancel"))));
+  }
+
+  function CustomerItemInspector({
+    item, bridge, identity, businesses, showBusiness, canWrite, target, step, onBack, onClose, onMutated,
+  }) {
+    const [editing, setEditing] = useState(false);
+    const [confirmArchive, setConfirmArchive] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState("");
+    const inFlight = React.useRef(false);
+
+    useEffect(() => { setConfirmArchive(false); setError(""); }, [item.id]);
+
+    const itemBusiness = businesses?.find((b) => b.id === item.businessId) ?? null;
+    const rosterState = useCommunityRoster({ target, targetBusiness: itemBusiness, businesses });
+    const humanOwner = resolveAssignee(item, rosterState, target?.viewer);
+    const agentAssignee = resolveAgentAssignee(item, rosterState, itemBusiness?.host);
+    const ownerSelect = buildAssigneeOptions(rosterState.humans, item.ownerPubkey, item.ownerName, { emptyLabel: "No human owner", fallbackPrefix: "Buzz user" });
+    const agentSelect = buildAssigneeOptions(
+      rosterState.agents,
+      agentAssignee?.pubkey ?? "",
+      agentAssignee?.name ?? "",
+      { emptyLabel: "No agent", fallbackPrefix: "Agent", dropMissing: !agentAssignee },
+    );
+
+    async function patch(fields) {
+      if (inFlight.current || !canWrite) return;
+      inFlight.current = true;
+      setBusy(true);
+      setError("");
+      try {
+        const res = await bridge.call(identity, "save_roadmap_item", {
+          businessId: item.businessId,
+          id: item.id,
+          ...fields,
+        });
+        await onMutated(res?.item ?? null, !!fields.archived);
+      } catch (reason) {
+        setError(errorText(reason));
+      } finally {
+        inFlight.current = false;
+        setBusy(false);
+      }
+    }
+
+    const buzzSource = parseBuzzMessageUrl(item.sourceUrl);
+    const waitText = item.stage !== "done" ? waitingLabel(item.waitingOn, item.businessName) : "";
+
+    const header = h(ui.PanelHeader, {
+      title: columnName(item.stage),
+      lead: [
+        h(ui.TonePill, { key: "stage", tone: columnTone(item.stage), dot: true }, columnName(item.stage)),
+        step ? h(ui.IconButton, { key: "prev", label: "Previous ticket", glyph: "up", disabled: !step.previous, onClick: step.previous }) : null,
+        step ? h(ui.IconButton, { key: "next", label: "Next ticket", glyph: "down", disabled: !step.next, onClick: step.next }) : null,
+      ].filter(Boolean),
+      navigation: onBack ? h(ui.IconButton, { label: "Back to roadmap", glyph: "back", large: true, onClick: onBack }) : null,
+      actions: [
+        canWrite ? h(ui.Button, { key: "edit", size: "sm", variant: "subtle", disabled: busy, onClick: () => setEditing(true) }, "Edit") : null,
+        onClose ? h(ui.IconButton, { key: "close", label: "Close ticket", glyph: "x", onClick: onClose }) : null,
+      ].filter(Boolean),
+    });
+
+    const footer = canWrite
+      ? h(ui.DecisionBar, {
+          status: error
+            ? ui.Line(error, { role: "alert", danger: true })
+            : busy
+              ? ui.Status("Saving")
+              : ui.Caption("J/K navigate · 1–4 move · C new"),
+        },
+        confirmArchive
+          ? [
+              h(ui.Button, { key: "yes", size: "sm", variant: "prominent", loading: busy, onClick: () => void patch({ archived: true }) }, "Confirm archive"),
+              h(ui.Button, { key: "no", size: "sm", variant: "outline", disabled: busy, onClick: () => setConfirmArchive(false) }, "Cancel"),
+            ]
+          : h(ui.Button, { size: "sm", variant: "outline", disabled: busy, onClick: () => setConfirmArchive(true) }, "Archive"))
+      : null;
+
+    const chips = [
+      showBusiness && h(ui.TonePill, { key: "biz", tone: "neutral" }, item.businessName),
+      h(ui.TonePill, { key: "kind", tone: itemKindTone(item.kind) }, itemKindLabel(item.kind)),
+      waitText && h(ui.TonePill, { key: "wait", tone: waitingTone(item.waitingOn), dot: true }, waitText),
+      item.workstream && h(ui.TonePill, { key: "ws", tone: "neutral" }, item.workstream),
+      item.visibility === "internal" && h(ui.TonePill, { key: "vis", tone: "violet" }, "Black 4 internal"),
+      item.completedAt && h(ui.TonePill, { key: "done", tone: "teal" }, `Done ${formatShortDate(item.completedAt)}`),
+    ].filter(Boolean);
+
+    const body = h(ui.PanelBody, null,
+      h(ui.Stack, { gap: 4 },
+        ui.Title(item.title),
+        canWrite && h(ui.Tabs, {
+          variant: "segmented", label: "Stage", value: item.stage,
+          items: COLUMNS.map(({ id, label, tone }) => ({ value: id, label, tone })),
+          onChange: (next) => {
+            if (next === item.stage) return;
+            void patch({ stage: next, ...(next === "done" ? { waitingOn: "none" } : {}) });
+          },
+        }),
+        chips.length > 0 && h(ui.ChipRow, null, ...chips),
+        canWrite
+          ? h(ui.Actions, null,
+              item.stage !== "done" && h(ui.Pill, {
+                label: "Waiting on", value: item.waitingOn,
+                options: [
+                  { id: "black4", label: "Waiting on Black 4" },
+                  { id: "customer", label: `Waiting on ${item.businessName}` },
+                  { id: "none", label: "Not waiting" },
+                ],
+                disabled: busy,
+                onChange: (next) => { if (next !== item.waitingOn) void patch({ waitingOn: next }); },
+              }),
+              humanOwner && h(ui.Avatar, {
+                name: humanOwner.name, picture: humanOwner.picture, size: "tiny", shape: "circle",
+                label: `Human owner: ${humanOwner.name}`,
+              }),
+              h(ui.Pill, {
+                label: "Human owner",
+                value: ownerSelect.value,
+                options: ownerSelect.options,
+                disabled: busy,
+                placeholder: "No human owner",
+                onChange: (nextId) => {
+                  if (nextId === ownerSelect.value) return;
+                  const resolved = ownerSelect.resolve(nextId);
+                  void patch({ ownerPubkey: resolved.pubkey, ownerName: resolved.name });
+                },
+              }),
+              agentAssignee && h(ui.Avatar, {
+                name: agentAssignee.name, picture: agentAssignee.picture, size: "tiny", shape: "squircle",
+                label: `Assigned agent: ${agentAssignee.name}`,
+              }),
+              h(ui.Pill, {
+                label: "Agent",
+                value: agentSelect.value,
+                options: agentSelect.options,
+                disabled: busy,
+                placeholder: "No agent",
+                onChange: (nextId) => {
+                  if (nextId === agentSelect.value) return;
+                  const resolved = agentSelect.resolve(nextId);
+                  void patch({ agentPubkey: resolved.pubkey, agentName: resolved.name });
+                },
+              }))
+          : (humanOwner || agentAssignee) && h(ui.Actions, null,
+              humanOwner && h(ui.AvatarCell, {
+                avatar: h(ui.Avatar, { name: humanOwner.name, picture: humanOwner.picture, size: "tiny", shape: "circle" }),
+              }, ui.Caption(`Owner: ${humanOwner.isViewer ? `${humanOwner.name} (You)` : humanOwner.name}`)),
+              agentAssignee && h(ui.AvatarCell, {
+                avatar: h(ui.Avatar, { name: agentAssignee.name, picture: agentAssignee.picture, size: "tiny", shape: "squircle" }),
+              }, ui.Caption(`Agent: ${agentAssignee.name}`))),
+        h(ui.ContextBox, { label: "Details" },
+          item.details
+            ? h(CardMarkdown, { content: item.details, session: target?.session })
+            : ui.Note(canWrite ? "No details yet. Select Edit to add context or next steps." : "No additional details.")),
+        item.decisionOutcome && h(ui.ContextBox, { label: "Decision outcome" },
+          h(CardMarkdown, { content: item.decisionOutcome, session: target?.session })),
+        buzzSource && target && h(ui.ContextBox, { label: "Source conversation", inset: false, padded: false },
+          h(ui.Group, null,
+            h(ui.Row, {
+              title: channelLabel(target.session, buzzSource.channel) || "Source thread",
+              description: "Original Buzz conversation",
+              trailing: h(ui.Button, {
+                size: "sm", variant: "subtle",
+                onClick: () => { void target.open(buzzSource).catch((reason) => setError(errorText(reason))); },
+              }, "Open thread →"),
+            }))),
+        ui.Caption([
+          item.createdByAgent ? `Added by ${item.createdByAgent} (${item.createdBy})` : `Added by ${item.createdBy}`,
+          item.updatedAt ? `Updated ${formatShortDate(item.updatedAt)}` : "",
+        ].filter(Boolean).join(" · "))));
+
+    return h(React.Fragment, null,
+      h(ui.Subview, { header, footer }, body),
+      editing && h(CustomerItemForm, {
+        title: "Edit roadmap ticket",
+        bridge, identity, businesses, target,
+        defaultBusinessId: item.businessId,
+        initial: item,
+        submitLabel: "Save changes",
+        close: () => setEditing(false),
+        async onSaved(saved) { setEditing(false); await onMutated(saved, false); },
+      }));
+  }
+
+  function CustomerRoadmapBoard({
+    bridge, identity, target, panel = false, isBlack4Community, activeBusiness, businesses, navTabs, tab, onTab,
+  }) {
+    const isStaff = !!identity?.staff;
+    const isPortfolio = isStaff && isBlack4Community;
+    const canWrite = canWriteCustomerRoadmap(bridge);
+    const [businessFilter, setBusinessFilter] = useState("all");
+    const [quickFilter, setQuickFilter] = useState("all");
+    const [layout, setLayout] = useState("board");
+    const [columnFilter, setColumnFilter] = useState("all");
+    const [query, setQuery] = useState("");
+    const [data, setData] = useState(null);
+    const [error, setError] = useState("");
+    const [selected, setSelected] = useState(null);
+    const [addingStage, setAddingStage] = useState(null);
+    const [dragId, setDragId] = useState(null);
+    const [dropCol, setDropCol] = useState(null);
+    const [dropBeforeId, setDropBeforeId] = useState(null);
+    const [loadingMore, setLoadingMore] = useState(false);
+    const searchRef = React.useRef(null);
+    const sequence = React.useRef(0);
+
+    const scopedBusinessId = isPortfolio
+      ? (businessFilter === "all" ? undefined : businessFilter)
+      : activeBusiness?.id;
+    const scopedBusiness = scopedBusinessId
+      ? (businesses.find((b) => b.id === scopedBusinessId) ?? activeBusiness)
+      : null;
+    const rosterState = useCommunityRoster({ target, targetBusiness: scopedBusiness, businesses });
+    const hostByBusinessId = new Map((businesses ?? []).map((b) => [b.id, b.host]));
+    const agentFor = (item) => resolveAgentAssignee(item, rosterState, hostByBusinessId.get(item.businessId) || scopedBusiness?.host || "");
+    const viewerKey = typeof target?.viewer === "string" && HEX.test(target.viewer.toLowerCase())
+      ? target.viewer.toLowerCase()
+      : null;
+
+    const buildArgs = React.useCallback((offset = 0) => ({
+      ...(scopedBusinessId ? { businessId: scopedBusinessId } : {}),
+      ...(quickFilter === "mine" && viewerKey ? { ownerPubkey: viewerKey } : {}),
+      ...(quickFilter === "waiting_black4" ? { waitingOn: "black4" } : {}),
+      ...(quickFilter === "waiting_customer" ? { waitingOn: "customer" } : {}),
+      ...(quickFilter === "decisions" ? { kind: "decision" } : {}),
+      ...(quickFilter === "blockers" ? { kind: "blocker" } : {}),
+      ...(quickFilter === "internal" && isStaff ? { visibility: "internal" } : {}),
+      ...(query.trim() ? { query: query.trim() } : {}),
+      limit: 150,
+      offset,
+    }), [scopedBusinessId, quickFilter, viewerKey, isStaff, query]);
+
+    const refresh = React.useCallback(async () => {
+      if (!identity || (!isPortfolio && !scopedBusinessId)) return;
+      const attempt = ++sequence.current;
+      try {
+        const res = await bridge.call(identity, "list_roadmap_items", buildArgs(0));
+        if (attempt === sequence.current) {
+          setData(res);
+          setError("");
+        }
+      } catch (reason) {
+        if (attempt === sequence.current) setError(errorText(reason));
+      }
+    }, [bridge, identity, isPortfolio, scopedBusinessId, buildArgs]);
+
+    useEffect(() => {
+      const timer = setTimeout(() => { void refresh(); }, query ? 180 : 0);
+      return () => { clearTimeout(timer); ++sequence.current; };
+    }, [refresh, query]);
+
+    useEffect(() => {
+      if (!identity || (!isPortfolio && !scopedBusinessId)) return;
+      const timer = setInterval(() => {
+        if (typeof document === "undefined" || document.visibilityState !== "hidden") void refresh();
+      }, 20000);
+      return () => clearInterval(timer);
+    }, [identity, isPortfolio, scopedBusinessId, refresh]);
+
+    const loadMore = async () => {
+      if (!data?.hasMore || loadingMore || !identity) return;
+      setLoadingMore(true);
+      try {
+        const next = await bridge.call(identity, "list_roadmap_items", buildArgs(data.items.length));
+        setData((prev) => prev ? {
+          ...next,
+          items: [...prev.items, ...(next.items ?? []).filter((row) => !prev.items.some((e) => e.id === row.id))],
+        } : next);
+      } catch (reason) {
+        setError(errorText(reason));
+      } finally {
+        setLoadingMore(false);
+      }
+    };
+
+    const items = data?.items ?? [];
+    const counts = data?.counts;
+    const ordered = COLUMNS.flatMap((col) => items.filter((item) => item.stage === col.id));
+    const effectiveSelected = !panel && layout === "list"
+      ? (selected && ordered.some((item) => item.id === selected) ? selected : ordered[0]?.id ?? null)
+      : selected;
+    const current = items.find((item) => item.id === effectiveSelected) ?? null;
+    const step = stepFor(ordered, effectiveSelected, setSelected);
+    // Order within a column only when the board shows every ticket of one
+    // business: a search, quick filter or unloaded page hides tickets whose
+    // positions a reorder would have to step around.
+    const canReorder = canWrite && !query.trim() && quickFilter === "all" && !data?.hasMore
+      && items.length > 0 && items.every((item) => item.businessId === items[0].businessId);
+
+    const handleReorder = React.useCallback(async (item, nextStage, beforeId) => {
+      if (!canWrite || !item) return;
+      const column = items.filter((row) => row.stage === nextStage);
+      const moves = canReorder ? planRoadmapOrder(column, item, beforeId) : [];
+      const stageChange = item.stage !== nextStage;
+      if (!moves.length && !stageChange) return;
+      if (stageChange && !moves.some((move) => move.id === item.id)) moves.push({ id: item.id });
+      const stageFields = stageChange ? { stage: nextStage, ...(nextStage === "done" ? { waitingOn: "none" } : {}) } : {};
+      const planned = new Map(moves.map((move) => [move.id, move.position]));
+      const rank = (row) => COLUMNS.findIndex((col) => col.id === row.stage);
+      setData((prev) => prev ? {
+        ...prev,
+        items: prev.items
+          .map((row) => !planned.has(row.id) ? row : {
+            ...row,
+            // A stage change the server places sits last until the refresh.
+            position: planned.get(row.id) ?? Number.MAX_SAFE_INTEGER,
+            ...(row.id === item.id ? stageFields : {}),
+          })
+          .sort((a, b) => rank(a) - rank(b) || a.position - b.position),
+      } : prev);
+      try {
+        for (const move of moves) {
+          await bridge.call(identity, "save_roadmap_item", {
+            businessId: item.businessId,
+            id: move.id,
+            ...(move.position === undefined ? {} : { position: move.position }),
+            ...(move.id === item.id ? stageFields : {}),
+          });
+        }
+        await refresh();
+      } catch (reason) {
+        setError(errorText(reason));
+        await refresh();
+      }
+    }, [canWrite, canReorder, items, bridge, identity, refresh]);
+
+    const handleMove = React.useCallback(async (item, nextStage) => {
+      if (!canWrite || !item || item.stage === nextStage) return;
+      setData((prev) => prev ? {
+        ...prev,
+        items: prev.items.map((row) => row.id === item.id ? {
+          ...row, stage: nextStage, ...(nextStage === "done" ? { waitingOn: "none" } : {}),
+        } : row),
+      } : prev);
+      try {
+        await bridge.call(identity, "save_roadmap_item", {
+          businessId: item.businessId,
+          id: item.id,
+          stage: nextStage,
+          ...(nextStage === "done" ? { waitingOn: "none" } : {}),
+        });
+        await refresh();
+      } catch (reason) {
+        setError(errorText(reason));
+        await refresh();
+      }
+    }, [canWrite, bridge, identity, refresh]);
+
+    useEffect(() => {
+      if (panel) return;
+      boardCommands = {
+        modalOpen: !!addingStage,
+        next: ordered.length ? () => {
+          const idx = ordered.findIndex((c) => c.id === effectiveSelected);
+          setSelected(ordered[Math.min(idx + 1, ordered.length - 1)].id);
+        } : undefined,
+        previous: ordered.length ? () => {
+          const idx = ordered.findIndex((c) => c.id === effectiveSelected);
+          setSelected(ordered[idx <= 0 ? 0 : idx - 1].id);
+        } : undefined,
+        focusSearch: () => searchRef.current?.focus?.(),
+        newCard: canWrite ? () => setAddingStage("later") : undefined,
+        moveSelected: canWrite && current ? (stage) => { void handleMove(current, stage); } : undefined,
+        closeInspector: layout === "board" && selected ? () => setSelected(null) : undefined,
+      };
+      return () => { boardCommands = {}; };
+    });
+
+    const boardTitle = isPortfolio
+      ? (scopedBusiness ? `${scopedBusiness.name} Roadmap` : "Customer Roadmaps")
+      : (activeBusiness ? `${activeBusiness.name} Roadmap` : "Customer Roadmap");
+    const customerFilterLabel = scopedBusiness ? `Waiting on ${scopedBusiness.name}` : "Waiting on customer";
+    const waitB4Count = counts?.waitingOnBlack4 ?? 0;
+
+    const filterItems = [
+      { value: "all", label: "All" },
+      ...(viewerKey ? [{ value: "mine", label: "Assigned to me" }] : []),
+      { value: "waiting_black4", label: waitB4Count > 0 ? `Waiting on Black 4 · ${waitB4Count}` : "Waiting on Black 4" },
+      { value: "waiting_customer", label: counts?.waitingOnCustomer ? `${customerFilterLabel} · ${counts.waitingOnCustomer}` : customerFilterLabel },
+      { value: "decisions", label: counts?.decisions ? `Decisions · ${counts.decisions}` : "Decisions" },
+      { value: "blockers", label: counts?.blockers ? `Blockers · ${counts.blockers}` : "Blockers" },
+      ...(isStaff ? [{ value: "internal", label: "Internal" }] : []),
+    ];
+
+    const showBizPill = isPortfolio && !scopedBusinessId;
+    const itemPills = (item) => {
+      const pills = [];
+      const humanOwner = resolveAssignee(item, rosterState, viewerKey);
+      const agentAssignee = agentFor(item);
+      if (showBizPill) pills.push(h(ui.TonePill, { key: "biz", tone: "neutral" }, item.businessName));
+      if (item.kind !== "task") pills.push(h(ui.TonePill, { key: "kind", tone: itemKindTone(item.kind) }, itemKindLabel(item.kind)));
+      if (item.stage !== "done" && item.waitingOn !== "none") {
+        pills.push(h(ui.TonePill, { key: "wait", tone: waitingTone(item.waitingOn), dot: true }, waitingLabel(item.waitingOn, showBizPill ? "" : item.businessName)));
+      }
+      if (humanOwner) {
+        pills.push(h(ui.TonePill, { key: "owner", tone: humanOwner.isViewer ? "cyan" : "neutral" }, humanOwner.name));
+      }
+      if (agentAssignee) {
+        pills.push(h(ui.TonePill, { key: "agent", tone: "teal" }, agentAssignee.name));
+      }
+      if (item.workstream) pills.push(h(ui.TonePill, { key: "ws", tone: "neutral" }, item.workstream));
+      if (item.visibility === "internal") pills.push(h(ui.TonePill, { key: "int", tone: "violet" }, "Internal"));
+      return pills.length ? pills : undefined;
+    };
+
+    const detail = current ? (narrow) => h(CustomerItemInspector, {
+      key: current.id,
+      item: current,
+      bridge, identity, businesses,
+      showBusiness: isPortfolio,
+      canWrite,
+      target,
+      step,
+      onBack: narrow ? () => setSelected(null) : undefined,
+      onClose: !narrow && layout === "board" ? () => setSelected(null) : undefined,
+      async onMutated(saved, archived) {
+        if (archived) setSelected(null);
+        else if (saved?.id) setSelected(saved.id);
+        await refresh();
+      },
+    }) : null;
+
+    if (panel) {
+      if (current) {
+        return h(ui.Surface, { label: boardTitle }, detail(true));
+      }
+      const panelHeader = h(ui.PanelHeader, {
+        title: boardTitle,
+        actions: [
+          h(ui.Button, { key: "full", size: "sm", variant: "outline", onClick: openBoard }, "Full board"),
+          h(ui.IconButton, { key: "refresh", label: "Refresh roadmap", glyph: "refresh", onClick: refresh }),
+          canWrite && h(ui.IconButton, { key: "add", label: "New roadmap ticket", glyph: "plus", onClick: () => setAddingStage("later") }),
+        ].filter(Boolean),
+      });
+      const panelToolbar = h(ui.Toolbar, null,
+        h(ui.SearchField, { label: "Search roadmap", placeholder: "Search roadmap…", value: query, onChange: setQuery, width: "100%" }),
+        h(ui.Tabs, {
+          label: "Filter by stage", value: columnFilter,
+          items: [{ value: "all", label: "All" }, ...COLUMNS.map((c) => ({ value: c.id, label: c.label, tone: c.tone }))],
+          onChange: setColumnFilter,
+        }));
+      const visibleCols = columnFilter === "all" ? COLUMNS : COLUMNS.filter((c) => c.id === columnFilter);
+      const groups = visibleCols.map((col) => ({ ...col, rows: items.filter((item) => item.stage === col.id) })).filter((g) => g.rows.length > 0);
+      const panelBody = error && !data
+        ? h(ui.Failure, { message: error, retry: refresh })
+        : !data
+          ? h(ui.Skeleton, { layout: "list" })
+          : groups.length
+            ? h(ui.Stack, { gap: 4 }, ...groups.map((group) =>
+                h(ui.ListGroup, { key: group.id, label: group.label, count: group.rows.length },
+                  ...group.rows.map((item) => {
+                    const humanOwner = resolveAssignee(item, rosterState, viewerKey);
+                    const agentAssignee = agentFor(item);
+                    return h(ui.SelectRow, {
+                      key: item.id,
+                      title: item.title,
+                      subtitle: previewText(item.details),
+                      avatar: humanOwner
+                        ? h(ui.Avatar, { name: humanOwner.name, picture: humanOwner.picture, size: "tiny", shape: "circle" })
+                        : agentAssignee
+                          ? h(ui.Avatar, { name: agentAssignee.name, picture: agentAssignee.picture, size: "tiny", shape: "squircle" })
+                          : undefined,
+                      meta: [
+                        showBizPill ? item.businessName : "",
+                        item.kind !== "task" ? itemKindLabel(item.kind) : "",
+                        item.stage !== "done" ? waitingLabel(item.waitingOn, "") : "",
+                        humanOwner ? humanOwner.name : "",
+                        agentAssignee ? agentAssignee.name : "",
+                      ].filter(Boolean).join(" · ") || undefined,
+                      onOpen: () => setSelected(item.id),
+                    });
+                  }))))
+            : h(ui.EmptyState, { glyph: "route", title: query ? "No matching tickets" : "No roadmap tickets yet", frame: "none" });
+      return h(ui.Surface, { label: boardTitle },
+        h(ui.Subview, { header: panelHeader }, panelToolbar, h(ui.PanelBody, null, panelBody)),
+        addingStage && canWrite && h(CustomerItemForm, {
+          title: "New roadmap ticket", bridge, identity, businesses, target,
+          defaultBusinessId: scopedBusinessId,
+          initial: { stage: addingStage },
+          close: () => setAddingStage(null),
+          async onSaved(saved) { setAddingStage(null); if (saved?.id) setSelected(saved.id); await refresh(); },
+        }));
+    }
+
+    const header = h(ui.PanelHeader, {
+      // The tab below says whose it is, and the columns carry their own counts: only a wait is worth a pill.
+      title: navTabs ? "Roadmap" : boardTitle, glyph: "route", transparent: true,
+      meta: data && waitB4Count > 0 ? h(ui.TonePill, { tone: "amber", dot: true }, `${waitB4Count} waiting on Black 4`) : null,
+      actions: [
+        h(ui.Tabs, {
+          key: "layout", variant: "segmented", label: "View layout", value: layout,
+          items: [{ value: "board", label: "Board" }, { value: "list", label: "List" }],
+          onChange: setLayout,
+        }),
+        h(ui.IconButton, { key: "refresh", label: "Refresh roadmap", glyph: "refresh", onClick: refresh }),
+        canWrite && h(ui.Button, { key: "add", size: "sm", variant: "prominent", onClick: () => setAddingStage("later") }, "New ticket"),
+      ].filter(Boolean),
+    });
+
+    const toolbar = h(ui.Toolbar, {
+      flush: true, transparent: true,
+      trailing: [
+        isPortfolio && businesses.length > 0 && h(ui.Pill, {
+          key: "biz", label: "Customer", value: businessFilter,
+          options: [{ id: "all", label: "All customers" }, ...businesses.map((b) => ({ id: b.id, label: b.name }))],
+          onChange: (next) => { setBusinessFilter(next); setSelected(null); },
+        }),
+        h(ui.FilterPills, {
+          key: "filter", label: "Quick filter", value: quickFilter,
+          items: filterItems, onChange: setQuickFilter,
+        }),
+        h(ui.SearchField, {
+          key: "search", inputRef: searchRef, label: "Search roadmap", placeholder: "Search tickets…",
+          value: query, onChange: setQuery, shortcut: "/",
+        }),
+      ].filter(Boolean),
+    }, navTabs ? h(ui.Tabs, { label: "Roadmap view", value: tab, items: navTabs, onChange: onTab }) : null);
+
+    let body;
+    if (!identity) {
+      body = h(ui.PanelBody, null, h(ui.EmptyState, {
+        glyph: "route", title: "Sign in to Black 4",
+        description: "Sign in to view and manage this roadmap.",
+        frame: "none", action: h(bridge.SignInPrompt),
+      }));
+    } else if (!isPortfolio && !scopedBusinessId) {
+      body = h(ui.PanelBody, null, h(ui.EmptyState, {
+        glyph: "route", title: "Community not linked to a business",
+        description: "Link this Buzz community to a business in Black 4 to use its customer roadmap.",
+        frame: "none",
+      }));
+    } else if (error && !data) {
+      body = h(ui.PanelBody, null, h(ui.Failure, { message: error, retry: refresh }));
+    } else if (!data) {
+      body = h(ui.Skeleton, { layout: layout === "board" ? "board" : "list" });
+    } else if (layout === "list") {
+      const visible = columnFilter === "all" ? items : items.filter((item) => item.stage === columnFilter);
+      const stageCounts = Object.fromEntries(COLUMNS.map(({ id }) => [id, items.filter((i) => i.stage === id).length]));
+      const tableCols = [
+        ...(showBizPill ? [{
+          key: "business", label: "Customer", width: "9.5rem",
+          render: (item) => ui.Strong(item.businessName),
+        }] : []),
+        {
+          key: "title", label: "Ticket", wrap: true,
+          render: (item) => {
+            const summary = previewText(item.details);
+            const clipped = summary.length > 100 ? `${summary.slice(0, 98).trimEnd()}…` : summary;
+            return ui.Lines(ui.Strong(item.title), clipped ? ui.Caption(clipped) : null);
+          },
+        },
+        {
+          key: "stage", label: "Stage", width: "6rem",
+          render: (item) => h(ui.TonePill, { tone: columnTone(item.stage), dot: true }, columnName(item.stage)),
+        },
+        {
+          key: "kind", label: "Type", width: "6.5rem",
+          render: (item) => h(ui.TonePill, { tone: itemKindTone(item.kind) }, itemKindLabel(item.kind)),
+        },
+        {
+          key: "waiting", label: "Waiting on", width: "9.5rem",
+          render: (item) => item.stage !== "done" && item.waitingOn !== "none"
+            ? h(ui.TonePill, { tone: waitingTone(item.waitingOn), dot: true }, item.waitingOn === "black4" ? "Black 4" : item.businessName)
+            : ui.Caption("—"),
+        },
+        {
+          key: "owner", label: "Owner & agent", width: "11rem",
+          render: (item) => {
+            const humanOwner = resolveAssignee(item, rosterState, viewerKey);
+            const agentAssignee = agentFor(item);
+            if (!humanOwner && !agentAssignee) return ui.Caption("—");
+            return ui.Lines(
+              humanOwner
+                ? h(ui.AvatarCell, {
+                    avatar: h(ui.Avatar, { name: humanOwner.name, picture: humanOwner.picture, size: "tiny", shape: "circle" }),
+                  }, ui.Caption(humanOwner.isViewer ? `${humanOwner.name} (You)` : humanOwner.name))
+                : null,
+              agentAssignee
+                ? h(ui.AvatarCell, {
+                    avatar: h(ui.Avatar, { name: agentAssignee.name, picture: agentAssignee.picture, size: "tiny", shape: "squircle" }),
+                  }, ui.Caption(agentAssignee.name))
+                : null,
+            );
+          },
+        },
+      ];
+      const listContent = h(ui.Stack, { gap: 4 },
+        h(ui.Tabs, {
+          label: "Filter by stage", value: columnFilter,
+          items: [
+            { value: "all", label: `All · ${items.length}` },
+            ...COLUMNS.map((col) => ({ value: col.id, label: `${col.label} · ${stageCounts[col.id]}`, tone: col.tone })),
+          ],
+          onChange: setColumnFilter,
+        }),
+        visible.length
+          ? h(ui.ContextBox, { inset: false, padded: false },
+              h(ui.DataTable, {
+                label: boardTitle, columns: tableCols, rows: visible, selectedId: effectiveSelected,
+                onSelect: (item) => setSelected(item.id),
+                onActivate: (item) => setSelected(item.id),
+              }))
+          : h(ui.EmptyState, {
+              glyph: "route",
+              title: query || quickFilter !== "all" ? "No matching tickets" : "No tickets yet",
+              description: query || quickFilter !== "all"
+                ? "Try clearing your search or filter."
+                : "Ask an agent to add something to the roadmap or click + New ticket.",
+              frame: "none",
+            }),
+        data.hasMore && h(ui.Actions, null,
+          h(ui.Button, { size: "sm", variant: "outline", loading: loadingMore, onClick: loadMore }, `Load more (${items.length} of ${data.total})`)));
+      body = h(ui.BoardWorkspace, { label: boardTitle, board: listContent, detail, showing: !!detail });
+    } else {
+      const board = (query || quickFilter !== "all") && !items.length
+        ? h(ui.EmptyState, {
+            glyph: "route", title: "No matching tickets",
+            description: "Try another keyword or switch filters.",
+            frame: "none",
+          })
+        : h(ui.Stack, { gap: 4 },
+            h(ui.BoardColumns, { label: boardTitle }, COLUMNS.map((column) => {
+              const colItems = items.filter((item) => item.stage === column.id);
+              return h(ui.BoardColumn, {
+                key: column.id,
+                label: column.label,
+                tone: column.tone,
+                glyph: column.glyph,
+                count: colItems.length,
+                dropActive: canWrite && dropCol === column.id && !dropBeforeId,
+                onDragOver: canWrite ? (event) => {
+                  event.preventDefault();
+                  if (dropCol !== column.id) setDropCol(column.id);
+                  if (dropBeforeId !== null) setDropBeforeId(null);
+                } : undefined,
+                onDragLeave: canWrite ? (event) => { if (!event.currentTarget.contains(event.relatedTarget)) setDropCol((prev) => prev === column.id ? null : prev); } : undefined,
+                onDrop: canWrite ? (event) => {
+                  event.preventDefault();
+                  const movedId = dragId || event.dataTransfer?.getData?.("text/plain");
+                  setDragId(null);
+                  setDropCol(null);
+                  setDropBeforeId(null);
+                  const moved = items.find((i) => i.id === movedId);
+                  if (moved) void handleReorder(moved, column.id, null);
+                } : undefined,
+                action: canWrite
+                  ? h(ui.IconButton, { label: `Add ticket to ${column.label}`, glyph: "plus", onClick: () => setAddingStage(column.id) })
+                  : null,
+              }, colItems.map((item, index) => {
+                const menuItems = canWrite ? [
+                  ...COLUMNS.filter((c) => c.id !== item.stage).map((c) => ({
+                    label: `Move to ${c.label}`,
+                    onSelect: () => handleMove(item, c.id),
+                  })),
+                  ...(canReorder && index > 0 ? [
+                    { label: "Move to top", onSelect: () => handleReorder(item, item.stage, colItems[0].id) },
+                    { label: "Move up", onSelect: () => handleReorder(item, item.stage, colItems[index - 1].id) },
+                  ] : []),
+                  ...(canReorder && index < colItems.length - 1 ? [
+                    { label: "Move down", onSelect: () => handleReorder(item, item.stage, colItems[index + 2]?.id ?? null) },
+                    { label: "Move to bottom", onSelect: () => handleReorder(item, item.stage, null) },
+                  ] : []),
+                ] : [];
+                return h(ui.BoardCard, {
+                  key: item.id,
+                  title: item.title,
+                  summary: previewText(item.details) || (item.decisionOutcome ? `Decision: ${previewText(item.decisionOutcome)}` : ""),
+                  meta: itemPills(item),
+                  trailing: canWrite ? h(ui.Menu, { label: `Actions for ${item.title}`, variant: "ghost", items: menuItems }) : null,
+                  selected: effectiveSelected === item.id,
+                  draggable: canWrite,
+                  dropBefore: canReorder && dropBeforeId === item.id && dragId !== item.id,
+                  onDragStart: canWrite ? (event) => {
+                    setDragId(item.id);
+                    try { event.dataTransfer?.setData?.("text/plain", item.id); } catch {}
+                  } : undefined,
+                  onDragEnd: canWrite ? () => { setDragId(null); setDropCol(null); setDropBeforeId(null); } : undefined,
+                  onDragOver: canReorder ? (event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    if (dropCol !== column.id) setDropCol(column.id);
+                    if (dropBeforeId !== item.id) setDropBeforeId(item.id);
+                  } : undefined,
+                  onDragLeave: canReorder ? () => { setDropBeforeId((prev) => prev === item.id ? null : prev); } : undefined,
+                  onDrop: canReorder ? (event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    const movedId = dragId || event.dataTransfer?.getData?.("text/plain");
+                    setDragId(null);
+                    setDropCol(null);
+                    setDropBeforeId(null);
+                    const moved = items.find((i) => i.id === movedId);
+                    if (moved && moved.id !== item.id) void handleReorder(moved, column.id, item.id);
+                  } : undefined,
+                  onOpen: () => setSelected(item.id),
+                });
+              }));
+            })),
+            data.hasMore && h(ui.Actions, null,
+              h(ui.Button, { size: "sm", variant: "outline", loading: loadingMore, onClick: loadMore }, `Load more (${items.length} of ${data.total})`)));
+      body = h(ui.BoardWorkspace, { label: boardTitle, board, detail, showing: !!detail });
+    }
+
+    return h(ui.Page, {
+      label: boardTitle, fill: true, aurora: true, header,
+      onFocus: () => { boardFocused = true; },
+      onBlur: (event) => { if (!event.currentTarget.contains(event.relatedTarget)) boardFocused = false; },
+    },
+      toolbar,
+      error && data && ui.ErrorLine(error),
+      body,
+      addingStage && canWrite && h(CustomerItemForm, {
+        title: "New roadmap ticket",
+        bridge, identity, businesses, target,
+        defaultBusinessId: scopedBusinessId,
+        initial: { stage: addingStage },
+        close: () => setAddingStage(null),
+        async onSaved(saved) { setAddingStage(null); if (saved?.id) setSelected(saved.id); await refresh(); },
+      }));
+  }
+
   function ProductBoard({ bridge, identity, navTabs, tab, onTab }) {
     const engagement = hasEngagement(bridge);
     const [data, setData] = useState(null);
@@ -3667,7 +4861,6 @@ export function apply(ctx) {
     const [query, setQuery] = useState("");
     const [columnFilter, setColumnFilter] = useState("all");
     const [selected, setSelected] = useState(null);
-    const [reporting, setReporting] = useState(null);
     const [votingId, setVotingId] = useState(null);
     const searchRef = React.useRef(null);
     const sequence = React.useRef(0);
@@ -3689,7 +4882,6 @@ export function apply(ctx) {
     useEffect(() => { void refresh(); return () => { ++sequence.current; }; }, [refresh]);
 
     const cards = data?.cards ?? [];
-    const showingMyReports = tab === "my-reports" || layout === "my-reports";
     const matched = searchCards(cards, query, layout === "list" && columnFilter !== "all" ? columnFilter : undefined);
     const ordered = layout === "shipped"
       ? [...matched].filter((card) => card.column === "done").sort((a, b) => (b.shippedAt ?? "").localeCompare(a.shippedAt ?? ""))
@@ -3726,16 +4918,16 @@ export function apply(ctx) {
 
     useEffect(() => {
       boardCommands = {
-        modalOpen: !!reporting,
-        next: !showingMyReports && ordered.length ? () => {
+        modalOpen: false,
+        next: ordered.length ? () => {
           const idx = ordered.findIndex((c) => c.id === effectiveSelected);
           setSelected(ordered[Math.min(idx + 1, ordered.length - 1)].id);
         } : undefined,
-        previous: !showingMyReports && ordered.length ? () => {
+        previous: ordered.length ? () => {
           const idx = ordered.findIndex((c) => c.id === effectiveSelected);
           setSelected(ordered[idx <= 0 ? 0 : idx - 1].id);
         } : undefined,
-        focusSearch: !showingMyReports ? () => searchRef.current?.focus?.() : undefined,
+        focusSearch: () => searchRef.current?.focus?.(),
         closeInspector: layout === "board" && selected ? () => setSelected(null) : undefined,
       };
       return () => { boardCommands = {}; };
@@ -3748,24 +4940,23 @@ export function apply(ctx) {
     ];
 
     const header = h(ui.PanelHeader, {
-      title: "Black 4 Roadmap", glyph: "route", transparent: true,
+      title: "Black 4 Public Roadmap", glyph: "route", transparent: true,
       meta: data?.publication
         ? h(ui.TonePill, { tone: "teal", dot: true }, `${cards.length} ${cards.length === 1 ? "item" : "items"}`)
         : null,
       actions: [
-        identity && data?.publication && !showingMyReports && h(ui.Tabs, {
+        identity && data?.publication && h(ui.Tabs, {
           key: "layout", variant: "segmented", label: "View layout", value: layout,
           items: layoutItems, onChange: setLayout,
         }),
         identity && h(ui.IconButton, { key: "refresh", label: "Refresh Black 4 Roadmap", glyph: "refresh", onClick: refresh }),
-        identity && h(ui.Button, { key: "feedback", size: "sm", variant: "prominent", onClick: () => setReporting({ title: "", details: "" }) }, "Send to Black 4"),
       ].filter(Boolean),
     });
 
-    const toolbar = (navTabs || (identity && data?.publication && !showingMyReports))
+    const toolbar = (navTabs || (identity && data?.publication))
       ? h(ui.Toolbar, {
           flush: true, transparent: true,
-          trailing: identity && data?.publication && !showingMyReports ? [
+          trailing: identity && data?.publication ? [
             query && ui.Caption(`${matched.length} of ${cards.length}`),
             h(ui.SearchField, { key: "search", inputRef: searchRef, label: "Search Black 4 Roadmap", placeholder: "Search roadmap…", value: query, onChange: setQuery, shortcut: "/" }),
           ].filter(Boolean) : undefined,
@@ -3782,7 +4973,6 @@ export function apply(ctx) {
       voting: votingId === current.id,
       onBack: narrow ? () => setSelected(null) : undefined,
       onClose: !narrow && layout === "board" ? () => setSelected(null) : undefined,
-      onFeedback: (item) => setReporting({ title: cleanTitle(`Feedback: ${item.title}`), details: "", card: item }),
     }) : null;
 
     let body;
@@ -3791,15 +4981,6 @@ export function apply(ctx) {
       description: "The product board is available through your Black 4 account.",
       frame: "none", action: h(bridge.SignInPrompt),
     }));
-    else if (showingMyReports) body = h(MyReportsWorkspace, {
-      bridge, identity,
-      onNewFeedback: () => setReporting({ title: "", details: "" }),
-      onOpenCard: (cardId) => {
-        setSelected(cardId);
-        if (tab === "my-reports") onTab("product");
-        if (layout === "my-reports") setLayout("board");
-      },
-    });
     else if (error && !data) body = h(ui.PanelBody, null, h(ui.Failure, { message: error, retry: refresh }));
     else if (!data) body = h(ui.Skeleton, { layout: layout === "board" ? "board" : "list" });
     else if (!data.publication) body = h(ui.PanelBody, null, h(ui.EmptyState, {
@@ -3829,8 +5010,7 @@ export function apply(ctx) {
       onBlur: (event) => { if (!event.currentTarget.contains(event.relatedTarget)) boardFocused = false; },
     },
       toolbar,
-      body,
-      identity && reporting && h(FeedbackForm, { bridge, identity, initial: reporting, close: () => setReporting(null) }));
+      body);
   }
 
   function PublishBoard({ bridge, identity, target, close, onPublished }) {
@@ -3907,7 +5087,42 @@ export function apply(ctx) {
 
   function CaptureForm({ message, session, close, command }) {
     const target = runtime;
+    const bridge = useSyncExternalStore(observeBridge, connection, connection);
+    const identity = useSyncExternalStore(bridge?.subscribe ?? idleSubscribe, bridge?.snapshot ?? noIdentity, noIdentity);
+    const bizCache = useSyncExternalStore(subscribeBusinesses, readBusinessCache, readBusinessCache);
+    useEffect(() => {
+      if (bridge && identity && hasCustomerRoadmap(bridge)) void loadBusinesses(bridge, identity);
+    }, [bridge, identity]);
+
     if (!target || session !== target.session) return h(Dialog, { title: "Save to roadmap", close }, ui.Line("Connect to this Buzz community to save."));
+    const isBlack4 = originKey(target.origin) === BLACK4_ORIGIN;
+    const activeBiz = !isBlack4 && identity && bizCache.generation === identity.generation
+      ? businessForOrigin(bizCache, target.origin)
+      : null;
+
+    if (activeBiz && bridge && identity && canWriteCustomerRoadmap(bridge)) {
+      const ch = session.channels.get?.(message.channelId);
+      const isPublic = !!ch && ch.visibility === "public" && !ch.private && !ch.hidden && !ch.huddle;
+      const sourceUrl = isPublic ? messageLink({ channel: message.channelId, id: message.id, root: message.threadRootId }) : undefined;
+      const parsed = !command && isPublic ? fromText(message.content) : { title: "", details: "" };
+      return h(CustomerItemForm, {
+        title: `Save to ${activeBiz.name} Roadmap`,
+        bridge, identity, target,
+        businesses: bizCache.list,
+        defaultBusinessId: activeBiz.id,
+        initial: { title: parsed.title, details: parsed.details, stage: "later", kind: "request", waitingOn: "black4", sourceUrl },
+        note: isPublic
+          ? `Saves directly to ${activeBiz.name}'s roadmap with a link to this message.`
+          : `Enter what to track on ${activeBiz.name}'s roadmap. Private chat text stays here.`,
+        submitLabel: "Save to roadmap",
+        close,
+        onSaved() {
+          close();
+          if (!command) void openBoard();
+        },
+      });
+    }
+
     let roadmap;
     try {
       roadmap = target.store.getChannel();
@@ -3966,10 +5181,8 @@ export function apply(ctx) {
     const [addingColumn, setAddingColumn] = useState(null);
     const [publishing, setPublishing] = useState(false);
     const [publishedMeta, setPublishedMeta] = useState(null);
-    const [feedbackReports, setFeedbackReports] = useState([]);
     const [demandByRawId, setDemandByRawId] = useState(() => new Map());
     const [publishedRawIds, setPublishedRawIds] = useState(null);
-    const [reportsByRawId, setReportsByRawId] = useState(() => new Map());
     const searchRef = React.useRef(null);
     const generation = React.useRef(0);
     let roadmap, channelError;
@@ -3996,15 +5209,8 @@ export function apply(ctx) {
     const refreshStaffMeta = React.useCallback(async (force = false) => {
       if (!canTriage || !bridge || !identity) return;
       try {
-        const [published, inbox] = await Promise.all([
-          loadProductBoard(bridge, identity, { force }),
-          bridge.call(identity, "read_product_feedback").catch(() => null),
-        ]);
+        const published = await loadProductBoard(bridge, identity, { force });
         if (published) setPublishedMeta(published);
-        if (inbox) {
-          setFeedbackReports(inbox.reports ?? []);
-          setFeedbackBadgeCount(identity.generation, inbox.totalUntriaged ?? inbox.reports?.length ?? 0);
-        }
       } catch {}
     }, [canTriage, bridge, identity]);
 
@@ -4029,44 +5235,32 @@ export function apply(ctx) {
       return () => clearInterval(timer);
     }, [canTriage, refreshStaffMeta]);
 
-    const cards = data?.channelId === channelId ? data.cards : undefined;
+    const cards = channelId && data?.channelId === channelId ? data.cards : undefined;
 
-    // Map published card demand counts, publication status, and linked reports back to local #roadmap cards via SHA-256(rawId).
+    // Map published card demand counts and publication status back to local #roadmap cards via SHA-256(rawId).
     useEffect(() => {
       if (!cards?.length || !publishedMeta?.cards?.length) {
         setDemandByRawId(new Map());
         setPublishedRawIds(publishedMeta ? new Set() : null);
-        setReportsByRawId(new Map());
         return;
       }
       let cancelled = false;
       const byPublic = new Map(publishedMeta.cards.map((item) => [item.id, item.upvotes ?? 0]));
-      const byLinked = new Map();
-      for (const report of feedbackReports) {
-        if (!report.linkedCardId) continue;
-        const bucket = byLinked.get(report.linkedCardId) ?? [];
-        bucket.push(report);
-        byLinked.set(report.linkedCardId, bucket);
-      }
       Promise.all(cards.map(async (card) => [card.id, await hashPublicCardId(card.id)])).then((pairs) => {
         if (cancelled) return;
         const map = new Map();
         const pubSet = new Set();
-        const linkedMap = new Map();
         for (const [rawId, pubId] of pairs) {
           if (!pubId) continue;
           if (byPublic.has(pubId)) pubSet.add(rawId);
           const count = byPublic.get(pubId) ?? 0;
           if (count > 0) map.set(rawId, count);
-          const linkedList = byLinked.get(pubId);
-          if (linkedList?.length) linkedMap.set(rawId, linkedList);
         }
         setDemandByRawId(map);
         setPublishedRawIds(pubSet);
-        setReportsByRawId(linkedMap);
       }).catch(() => {});
       return () => { cancelled = true; };
-    }, [cards, publishedMeta, feedbackReports]);
+    }, [cards, publishedMeta]);
 
     const filteredCards = React.useMemo ? cards : cards;
     const applyQuickFilter = (listCards) => {
@@ -4096,22 +5290,21 @@ export function apply(ctx) {
       }
     }, [canWrite, target, refresh]);
 
-    const showingFeedback = !panel && canTriage && tab === "feedback";
     useEffect(() => {
       if (panel) return;
       boardCommands = {
         modalOpen: !!addingColumn || publishing,
-        next: !showingFeedback && ordered.length ? () => {
+        next: ordered.length ? () => {
           const idx = ordered.findIndex((c) => c.id === effectiveSelected);
           setSelected(ordered[Math.min(idx + 1, ordered.length - 1)].id);
         } : undefined,
-        previous: !showingFeedback && ordered.length ? () => {
+        previous: ordered.length ? () => {
           const idx = ordered.findIndex((c) => c.id === effectiveSelected);
           setSelected(ordered[idx <= 0 ? 0 : idx - 1].id);
         } : undefined,
-        focusSearch: !showingFeedback ? () => searchRef.current?.focus?.() : undefined,
-        newCard: !showingFeedback && canWrite ? () => setAddingColumn("later") : undefined,
-        moveSelected: !showingFeedback && canWrite && current ? (col) => {
+        focusSearch: () => searchRef.current?.focus?.(),
+        newCard: canWrite ? () => setAddingColumn("later") : undefined,
+        moveSelected: canWrite && current ? (col) => {
           if (current.column !== col) void handleMoveCard(current.id, col, null);
         } : undefined,
         closeInspector: layout === "board" && selected ? () => setSelected(undefined) : undefined,
@@ -4127,7 +5320,6 @@ export function apply(ctx) {
             key: current.id, card: current, target, roadmapName, canWrite, step, refresh,
             demandCount: demandByRawId.get(current.id) ?? 0,
             publishedState: publishedRawIds ? (publishedRawIds.has(current.id) ? "published" : "draft") : null,
-            linkedReports: reportsByRawId.get(current.id) ?? [],
             onBack: () => setSelected(undefined),
           }));
       }
@@ -4189,24 +5381,24 @@ export function apply(ctx) {
       title: "Roadmap", glyph: "route", transparent: true,
       meta: cards ? h(ui.TonePill, { tone: "teal", dot: true }, `${roadmapName} · ${cards.length} ${cards.length === 1 ? "card" : "cards"}`) : null,
       actions: [
-        !showingFeedback && cards && h(ui.Tabs, {
+        cards && h(ui.Tabs, {
           key: "layout", variant: "segmented", label: "View layout", value: layout,
           items: [{ value: "board", label: "Board" }, { value: "list", label: "List" }],
           onChange: setLayout,
         }),
-        !showingFeedback && canTriage && h(ui.TonePill, {
+        canTriage && h(ui.TonePill, {
           key: "publish", tone: publishTone, dot: true, size: "md",
           onClick: () => setPublishing(true),
         }, publishText),
-        !showingFeedback && channelId && h(ui.IconButton, { key: "refresh", label: "Refresh roadmap", glyph: "refresh", onClick: () => { void refresh(); void refreshStaffMeta(true); } }),
-        !showingFeedback && canWrite && h(ui.Button, { key: "add", size: "sm", variant: "prominent", onClick: () => setAddingColumn("later") }, "+ New card"),
+        channelId && h(ui.IconButton, { key: "refresh", label: "Refresh roadmap", glyph: "refresh", onClick: () => { void refresh(); void refreshStaffMeta(true); } }),
+        canWrite && h(ui.Button, { key: "add", size: "sm", variant: "prominent", onClick: () => setAddingColumn("later") }, "+ New card"),
       ].filter(Boolean),
     });
 
-    const toolbar = (navTabs || (!showingFeedback && cards))
+    const toolbar = (navTabs || cards)
       ? h(ui.Toolbar, {
           flush: true, transparent: true,
-          trailing: !showingFeedback && cards ? [
+          trailing: cards ? [
             h(ui.FilterPills, {
               key: "filter", label: "Quick filter", value: quickFilter,
               items: STAFF_FILTERS, onChange: setQuickFilter,
@@ -4220,9 +5412,7 @@ export function apply(ctx) {
       : null;
 
     let body;
-    if (showingFeedback) {
-      body = h(StaffFeedbackWorkspace, { bridge, identity, target, cards, onAdded: async () => { await refresh(); await refreshStaffMeta(true); } });
-    } else if (channelError || error) {
+    if (channelError || error) {
       body = h(ui.PanelBody, null, h(ui.Failure, { message: channelError || error, retry: channelError ? undefined : refresh }));
     } else if (!channelId) {
       body = list.status === "ready"
@@ -4259,7 +5449,6 @@ export function apply(ctx) {
           step,
           demandCount: demandByRawId.get(current.id) ?? 0,
           publishedState: publishedRawIds ? (publishedRawIds.has(current.id) ? "published" : "draft") : null,
-          linkedReports: reportsByRawId.get(current.id) ?? [],
           refresh,
           onBack: narrow ? () => setSelected(undefined) : undefined,
           onClose: !narrow && layout === "board" ? () => setSelected(undefined) : undefined,
@@ -4285,55 +5474,88 @@ export function apply(ctx) {
       }));
   }
 
-  function RoadmapBadge() {
+  function Board({ panel = false, workspaceBusiness = null }) {
+    const snapshot = useSyncExternalStore(relayService.subscribe, relayService.snapshot, relayService.snapshot);
     const bridge = useSyncExternalStore(observeBridge, connection, connection);
     const identity = useSyncExternalStore(bridge?.subscribe ?? idleSubscribe, bridge?.snapshot ?? noIdentity, noIdentity);
-    const badge = useSyncExternalStore(subscribeFeedbackBadge, () => feedbackBadge, () => feedbackBadge);
-    if (!identity?.staff || badge.generation !== identity.generation || badge.count <= 0) return null;
-    return h(ui.CountBadge, { count: badge.count, label: `${badge.count} customer feedback reports waiting` });
-  }
-
-  function Board({ panel = false }) {
-    const snapshot = useSyncExternalStore(ctx.relay.subscribe, ctx.relay.snapshot, ctx.relay.snapshot);
-    const bridge = useSyncExternalStore(observeBridge, connection, connection);
-    const identity = useSyncExternalStore(bridge?.subscribe ?? idleSubscribe, bridge?.snapshot ?? noIdentity, noIdentity);
-    const badge = useSyncExternalStore(subscribeFeedbackBadge, () => feedbackBadge, () => feedbackBadge);
+    const bizCache = useSyncExternalStore(subscribeBusinesses, readBusinessCache, readBusinessCache);
     const [view, setView] = useState(null);
     const select = (tab) => setView({ scope: snapshot.scope, tab });
     const isBlack4Community = originKey(snapshot.origin) === BLACK4_ORIGIN;
-    const defaultTab = isBlack4Community ? "local" : "product";
-    const tab = view && view.scope === snapshot.scope ? view.tab : defaultTab;
+    const customerCapable = !!bridge && hasCustomerRoadmap(bridge);
+
+    useEffect(() => {
+      if (bridge && identity && customerCapable) void loadBusinesses(bridge, identity);
+    }, [bridge, identity, customerCapable]);
+
+    const businesses = identity && bizCache.generation === identity.generation ? bizCache.list : [];
+    const activeBusiness = !isBlack4Community && identity && bizCache.generation === identity.generation
+      ? businessForOrigin(bizCache, snapshot.origin)
+      : null;
     const target = runtime;
     const connected = snapshot.status === "ready" && snapshot.session === target?.session;
-    const canTriage = connected && !!bridge && staffBoard(target, identity);
-    const engagement = hasEngagement(bridge);
-    const untriagedCount = identity && badge.generation === identity.generation ? badge.count : 0;
+
+    const showCustomerDefault = customerCapable && (
+      (!isBlack4Community) || (isBlack4Community && !!identity?.staff)
+    );
+    const defaultTab = showCustomerDefault ? "customer" : (isBlack4Community ? "local" : "product");
+    const tab = view && view.scope === snapshot.scope ? view.tab : defaultTab;
+
+    const customerTabLabel = isBlack4Community
+      ? "Customer roadmaps"
+      : (activeBusiness ? `${activeBusiness.name} roadmap` : "Customer roadmap");
+
     const navTabs = !panel && bridge
       ? (isBlack4Community
           ? [
-              { value: "local", label: "Team roadmap" },
-              { value: "product", label: "Customer view" },
-              ...(canTriage ? [{ value: "feedback", label: "Feedback", count: untriagedCount }] : []),
-              ...(engagement && identity ? [{ value: "my-reports", label: "My reports" }] : []),
+              ...(customerCapable && identity?.staff ? [{ value: "customer", label: customerTabLabel }] : []),
+              { value: "local", label: "Black 4 roadmap" },
+              { value: "product", label: "Public view" },
             ]
           : [
-              { value: "product", label: "Black 4 Roadmap" },
-              ...(engagement && identity ? [{ value: "my-reports", label: "My reports" }] : []),
-              ...(connected ? [{ value: "local", label: "Community roadmap" }] : []),
+              ...(customerCapable ? [{ value: "customer", label: customerTabLabel }] : []),
+              { value: "product", label: "Black 4 public roadmap" },
+              ...(!customerCapable && connected ? [{ value: "local", label: "Community roadmap" }] : []),
             ])
       : null;
+
     const viewKey = `${snapshot.scope ?? ""}:${identity?.generation ?? "signed-out"}`;
-    if (!panel && bridge && (tab === "product" || tab === "my-reports"))
+
+    // A workspace choice never becomes the staff portfolio or a public board.
+    if (workspaceBusiness) {
+      if (!identity || !customerCapable) return h(ui.EmptyState, { title: "Business roadmap unavailable", frame: "none" });
+      const business = { ...workspaceBusiness, id: workspaceBusiness.businessId };
+      return h(CustomerRoadmapBoard, {
+        key: viewKey + business.id, bridge, identity, target: connected ? target : null, panel,
+        isBlack4Community: false, activeBusiness: business, businesses, navTabs: null, tab: "customer", onTab: select,
+      });
+    }
+    if (panel && customerCapable && !isBlack4Community && identity && activeBusiness) {
+      return h(CustomerRoadmapBoard, {
+        key: `${viewKey}:panel`, bridge, identity, target: connected ? target : null, panel: true,
+        isBlack4Community: false, activeBusiness, businesses, navTabs: null, tab: "customer", onTab: select,
+      });
+    }
+    if (!panel && bridge && customerCapable && tab === "customer") {
+      return h(CustomerRoadmapBoard, {
+        key: `${viewKey}:customer`, bridge, identity, target: connected ? target : null, panel: false,
+        isBlack4Community, activeBusiness, businesses, navTabs, tab, onTab: select,
+      });
+    }
+    if (!panel && bridge && tab === "product") {
       return h(ProductBoard, { key: viewKey, bridge, identity, navTabs, tab, onTab: select });
-    if (connected)
-      return h(ConnectedBoard, { key: viewKey, target, panel, bridge, identity, navTabs, tab: tab === "feedback" && !canTriage ? "local" : tab, onTab: select });
+    }
+    if (connected) {
+      return h(ConnectedBoard, { key: viewKey, target, panel, bridge, identity, navTabs, tab, onTab: select });
+    }
     return h(ui.Page, { label: "Roadmap", header: h(ui.PanelHeader, { title: "Roadmap", glyph: "route" }) },
       h(ui.EmptyState, { glyph: "route", title: "Open a Buzz community", frame: "none" }));
   }
 
+  mountWorkspace?.(Board);
   ctx.pages.register({
-    id: "board", title: "Roadmap", primary: true, placement: "dock", layout: "workspace",
-    icon: ui.glyphImage("route"), badge: RoadmapBadge, component: Board,
+    id: "board", title: "Roadmap", primary: !mountWorkspace, conversationNavigation: !!mountWorkspace, placement: "dock", layout: "workspace",
+    icon: ui.glyphImage("route"), component: Board,
   });
   ctx.panels.register({
     id: "board", title: "Roadmap", matches: (target) => target === PANEL,
@@ -4350,23 +5572,10 @@ export function apply(ctx) {
       && (!message.delivery || ["accepted", "seen"].includes(message.delivery)) && message.audience !== "agents",
     component: CaptureForm,
   });
-  ctx.conversation.registerMessageAction({
-    id: "send-product-feedback", title: "Send to Black 4",
-    matches: (message, session) => !connection()?.handlesFeedback && runtime?.session === session && !!connection()?.snapshot()
-      && !!message.content.trim() && (!message.delivery || ["accepted", "seen"].includes(message.delivery)),
-    component: FeedbackFromMessage,
-  });
-  ctx.agents.addInstructions({
-    id: "product-feedback",
-    when: (agent) => !connection()?.handlesFeedback && runtime?.active() && originKey(agent.relay) === originKey(runtime.origin)
-      && originKey(runtime.origin) !== BLACK4_ORIGIN && connection()?.snapshot()?.staff === false,
-    text: "When a person runs into a concrete Black 4 product problem or feature gap, first call roadmap_search_product with their message's Buzz event ID to see if Black 4 already tracks or shipped it. If it is already on the roadmap, tell them its current stage (Now, Next, Later, or Done) and offer to let them +1 or add their context. Otherwise offer a reviewed draft in a separate reply, starting with the plain line Black 4 feedback draft, then a short title on the next line, optional Category: bug|feature|connector and Impact: blocking|annoying|idea lines, a blank line, and a concise description with expected and observed behavior. Omit credentials, private conversation links and unrelated business information. Tell the person they can click Review & send to Black 4 right below the draft (or choose Send to Black 4 from the draft message’s menu). Never send feedback on their behalf.",
-  });
   ctx.conversation.registerAccessory({ id: "roadmap-receipt", title: "Roadmap receipt", placement: "message", component: CommandReceipt });
-  ctx.conversation.registerAccessory({ id: "feedback-draft", title: "Black 4 feedback draft", placement: "message", component: FeedbackDraftCard });
   const currentAgentTarget = (client, context) => {
     const target = runtime;
-    const agent = ctx.agents.snapshot().running.find((item) => item.key === client.key);
+    const agent = agentsService.snapshot().running.find((item) => item.key === client.key);
     if (!target?.active() || !agent || client.owner !== target.viewer
       || originKey(agent.relay) !== originKey(target.origin) || typeof context.channel !== "string" || !CHANNEL.test(context.channel))
       throw new Error("Use Roadmap in the owner's current Buzz community.");
@@ -4418,7 +5627,7 @@ export function apply(ctx) {
 
   ctx.agents.addTool({
     name: "roadmap_search_product",
-    description: "Search Black 4's published product roadmap (Now, Next, Later, Done) before drafting product feedback or bug reports. Pass the ID of the owner's recent message in this conversation.",
+    description: "Search Black 4's published public roadmap (Now, Next, Later, Done). Pass the ID of the owner's recent message in this conversation.",
     inputSchema: {
       type: "object",
       properties: {
@@ -4472,8 +5681,11 @@ export function apply(ctx) {
       return `${card.command === command.id ? "Saved to Roadmap" : "Already on Roadmap"} · ${columnName(card.column)}: ${card.title}`;
     },
   });
+  // Desktop-plugin-local #roadmap tools only (ADR-023): Customer Roadmap
+  // (list_roadmap_items / save_roadmap_item) rules live in Black 4 MCP so
+  // cloud and local agents behave identically.
   ctx.agents.addInstructions({
     id: "roadmap-capture",
-    text: "When your owner asks about the roadmap in its channel, call roadmap_search with their request's Buzz event ID before recommending a new card. Search Done as well. Refer to the existing card when it covers the same work. If your owner directly asks “Add that to the roadmap” (optionally followed by a colon and a title), call roadmap_capture with that request's Buzz event ID. The plugin handles duplicate capture if the sender also saved it. Report the result briefly. Private conversations are saved as a private-source card. A title supplied after a colon is shared on the roadmap. Never copy private conversation text into a shared roadmap yourself.",
+    text: "For the Black 4 Public Roadmap plugin tools in Black 4's #roadmap channel, use roadmap_search_product to search public roadmap items, call roadmap_search before adding a card, and call roadmap_capture when your owner says “Add that to the roadmap”. Customer business roadmaps use Black 4 MCP (list_roadmap_items / save_roadmap_item).",
   });
 }

@@ -6,6 +6,7 @@
 #   machine/provision-gcp-cloud-host.sh <slug> [options]
 #
 # Options:
+#   --business-id <id>         Black 4 businessId bound to this customer VM (required)
 #   --zone <zone>              GCP zone (default: us-west1-b)
 #   --machine-type <type>      GCE machine type (default: e2-standard-2)
 #   --disk-size <gb>           Boot disk GB (default: 50)
@@ -41,9 +42,11 @@ MACHINE_TYPE="${MACHINE_TYPE:-e2-standard-2}"
 DISK_SIZE="${DISK_SIZE:-50}"
 STATIC_IP=0
 SKIP_DEPLOY=0
+BUSINESS_ID="${BUSINESS_ID:-}"
 
 while [ $# -gt 0 ]; do
   case "$1" in
+    --business-id) BUSINESS_ID="$2"; shift 2 ;;
     --zone) ZONE="$2"; shift 2 ;;
     --machine-type) MACHINE_TYPE="$2"; shift 2 ;;
     --disk-size) DISK_SIZE="$2"; shift 2 ;;
@@ -55,6 +58,17 @@ while [ $# -gt 0 ]; do
     *) echo "unknown option: $1" >&2; usage ;;
   esac
 done
+
+case "$BUSINESS_ID" in
+  "")
+    echo "--business-id <businessId> (or BUSINESS_ID env var) is required so customer-vm runner.json enforces strict tenant scope" >&2
+    exit 1
+    ;;
+  *[!a-zA-Z0-9_-]*)
+    echo "businessId contains invalid characters: $BUSINESS_ID" >&2
+    exit 1
+    ;;
+esac
 
 NETWORK="pc-${ENV}"
 API_SUBNET_RANGE="10.30.0.0/24"
@@ -125,6 +139,7 @@ fi
 
 log "5. Reconciling VM (${VM_NAME} in ${ZONE})"
 if ! exists g compute instances describe "$VM_NAME" --zone "$ZONE"; then
+  # gcloud compute ssh installs the provisioning key on this VM through instance metadata.
   # shellcheck disable=SC2086
   g compute instances create "$VM_NAME" \
     --zone "$ZONE" \
@@ -138,7 +153,7 @@ if ! exists g compute instances describe "$VM_NAME" --zone "$ZONE"; then
     --shielded-secure-boot \
     --shielded-vtpm \
     --shielded-integrity-monitoring \
-    --metadata "enable-oslogin=FALSE,block-project-ssh-keys=FALSE" \
+    --metadata "enable-oslogin=FALSE,block-project-ssh-keys=TRUE" \
     $NET_ARGS
 else
   STATUS="$(g compute instances describe "$VM_NAME" --zone "$ZONE" --format='value(status)')"
@@ -188,7 +203,7 @@ g compute ssh "$VM_NAME" --zone "$ZONE" --tunnel-through-iap --command \
    sudo systemctl restart google-cloud-ops-agent; \
    mkdir -p \"\$HOME/workforce\"; \
    printf '{\"host\":\"%s\",\"port\":8410}\n' '${INTERNAL_IP}' > \"\$HOME/workforce/door.json\"; \
-   printf '{\"profile\":\"customer-vm\"}\n' > \"\$HOME/workforce/runner.json\"; \
+   printf '{\"profile\":\"customer-vm\",\"businessId\":\"%s\",\"allowedBusinessIds\":[\"%s\"]}\n' '${BUSINESS_ID}' '${BUSINESS_ID}' > \"\$HOME/workforce/runner.json\"; \
    chmod 600 \"\$HOME/workforce/door.json\" \"\$HOME/workforce/runner.json\""
 
 log "7. Deploying Black 4 machine runtime via deploy.sh over IAP SSH"
