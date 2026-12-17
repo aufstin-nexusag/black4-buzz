@@ -2912,7 +2912,7 @@ const OWNER_ACCESS = [
  { id: 'claudePermissions', title: 'Permissions', description: 'My Claude settings: your settings.json rules and default mode, plus Buzz tools. Full access: no permission checks.',
    values: ['buzz', 'own', 'full'], label: value => ({ buzz: 'Plugin default', own: 'My Claude settings', full: 'Full access' })[value] },
 ];
-const OWNER_ACCESS_NOTE = 'Only for your own messages in a DM or Solo chat where you and this agent are the only members. Everywhere else it keeps the plugin\u2019s limits. This avoids mixing in other people\u2019s messages; it is not a security boundary, because a turn can still use this computer.';
+const OWNER_ACCESS_NOTE = 'Only for your own messages in a DM or Solo chat where you and this agent are the only members. Everywhere else it keeps the plugin\u2019s limits. Those turns can\u2019t save to the agent\u2019s memory or hand off. This keeps your data out of other chats by accident; it is not a security boundary: a turn can still use this computer, and Full access follows what it reads, such as an email or a web page.';
 function OwnerAccess({config,onChange,disabled}){
  return h('div',null,
   h(SectionTitle,{title:'Your private chats with it'}),
@@ -3155,6 +3155,7 @@ function claudePromptStream() {
 // told, gets the plugin's usual flags. Widened turns keep their own Claude session and their own
 // working folder. This keeps owner data from leaking by accident; it is not a security boundary.
 const CLAUDE_TOOLS='Read,Glob,Grep,Bash,Edit,Write,WebFetch,WebSearch,mcp__buzz';
+const OWNER_TURN_BLOCKED='mcp__buzz__mem_set,mcp__buzz__self_handoff';
 function ownerTurn(delivery){
  const trigger=delivery?.trigger,owner=delivery?.agent?.owner,author=trigger?.event?.pubkey;
  return trigger?.type==='mention'&&typeof owner==='string'&&owner!==''&&author===owner;
@@ -3196,6 +3197,9 @@ function claudeAccessArgs(access,mcpConfig){
  else if(access.permissions==='own')args.push('--allowedTools','mcp__buzz');
  else args.push('--permission-mode','dontAsk','--tools','default','--allowedTools',CLAUDE_TOOLS);
  if(!access.connectors)args.push('--strict-mcp-config');
+ // A widened turn can't save to the agent's Buzz memory (it goes into every turn's system
+ // prompt) or hand itself off to another conversation, so its data stays in this chat.
+ if(access.widened)args.push('--disallowedTools',OWNER_TURN_BLOCKED);
  args.push('--mcp-config',mcpConfig);
  return args;
 }

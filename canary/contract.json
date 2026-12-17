@@ -753,6 +753,7 @@
         "agents.harness",
         "agents.harness.conversation",
         "agents.harness.conversation=>.key",
+        "agents.harness.conversation=>.channel",
         "agents.harness.turnPrompt",
         "agents.harness.turnPrompt(2).cursor",
         "agents.harness.turnPrompt=>.text",

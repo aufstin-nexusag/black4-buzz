@@ -2697,7 +2697,7 @@ const OWNER_ACCESS = [
  { id: 'claudePermissions', title: 'Permissions', description: 'My Claude settings: your settings.json rules and default mode, plus Buzz tools. Full access: no permission checks.',
    values: ['buzz', 'own', 'full'], label: value => ({ buzz: 'Plugin default', own: 'My Claude settings', full: 'Full access' })[value] },
 ];
-const OWNER_ACCESS_NOTE = 'Only for your own messages in a DM or Solo chat where you and this agent are the only members. Everywhere else it keeps the plugin\u2019s limits. This avoids mixing in other people\u2019s messages; it is not a security boundary, because a turn can still use this computer.';
+const OWNER_ACCESS_NOTE = 'Only for your own messages in a DM or Solo chat where you and this agent are the only members. Everywhere else it keeps the plugin\u2019s limits. Those turns can\u2019t save to the agent\u2019s memory or hand off. This keeps your data out of other chats by accident; it is not a security boundary: a turn can still use this computer, and Full access follows what it reads, such as an email or a web page.';
 function OwnerAccess({config,onChange,disabled}){
  return h('div',null,
   h(SectionTitle,{title:'Your private chats with it'}),

@@ -29,6 +29,7 @@ function claudePromptStream() {
 // told, gets the plugin's usual flags. Widened turns keep their own Claude session and their own
 // working folder. This keeps owner data from leaking by accident; it is not a security boundary.
 const CLAUDE_TOOLS='Read,Glob,Grep,Bash,Edit,Write,WebFetch,WebSearch,mcp__buzz';
+const OWNER_TURN_BLOCKED='mcp__buzz__mem_set,mcp__buzz__self_handoff';
 function ownerTurn(delivery){
  const trigger=delivery?.trigger,owner=delivery?.agent?.owner,author=trigger?.event?.pubkey;
  return trigger?.type==='mention'&&typeof owner==='string'&&owner!==''&&author===owner;
@@ -70,6 +71,9 @@ function claudeAccessArgs(access,mcpConfig){
  else if(access.permissions==='own')args.push('--allowedTools','mcp__buzz');
  else args.push('--permission-mode','dontAsk','--tools','default','--allowedTools',CLAUDE_TOOLS);
  if(!access.connectors)args.push('--strict-mcp-config');
+ // A widened turn can't save to the agent's Buzz memory (it goes into every turn's system
+ // prompt) or hand itself off to another conversation, so its data stays in this chat.
+ if(access.widened)args.push('--disallowedTools',OWNER_TURN_BLOCKED);
  args.push('--mcp-config',mcpConfig);
  return args;
 }
